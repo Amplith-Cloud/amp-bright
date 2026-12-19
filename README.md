@@ -32,4 +32,12 @@ and `tools\Restore-ArmouryCrate.ps1` (or the button in the app) puts it back.
     dotnet build src\RogControl -c Release
     dotnet publish src\RogControl -c Release -o publish
 
+## Install
+
+    powershell -ExecutionPolicy Bypass -File install.ps1
+
+Publishes to `%LOCALAPPDATA%\Programs\RogControl`, sets the HKCU Run entry
+(`RogControl.exe --tray`, which reapplies saved settings at sign-in) and starts it. Run it again to
+update; `-NoStartup` removes the Run entry, `-NoLaunch` skips starting it. No admin needed.
+
 Needs the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`).
