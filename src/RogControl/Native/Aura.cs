@@ -1,0 +1,81 @@
+using System.Drawing;
+using System.Text;
+
+namespace RogControl.Native;
+
+public enum AuraMode : byte
+{
+    Static = 0, Breathe = 1, ColorCycle = 2, Rainbow = 3, Starry = 4, Rain = 5,
+    Highlight = 6, Laser = 7, Ripple = 8, Pulse = 10, Comet = 11, Flash = 12,
+}
+
+public enum AuraSpeed : byte { Slow = 0xE1, Medium = 0xEB, Fast = 0xF5 }
+
+/// <summary>Which lights are on in each power state, per zone.</summary>
+public sealed class AuraPower
+{
+    public bool[] Keyboard { get; set; } = { true, true, false, false }; // boot, awake, sleep, shutdown
+    public bool[] Lightbar { get; set; } = { true, true, false, false };
+    public bool[] Logo { get; set; } = { true, true, false, false };
+    public bool[] Rear { get; set; } = { true, true, false, false };
+}
+
+/// <summary>
+/// ASUS Aura over the keyboard's vendor HID collection (0B05:19B6, usage page FF31, report 0x5D).
+/// Effects, colours, brightness and power states use the long-established Aura messages.
+/// Per-key colour goes elsewhere (probably 0B05:193B) and is not known yet: it waits on a capture.
+/// </summary>
+public static class Aura
+{
+    const byte Id = 0x5D;
+    public const ushort Vid = 0x0B05, KeyboardPid = 0x19B6, LightingPid = 0x193B;
+
+    public static List<Hid.Device> Devices() =>
+        Hid.Find(Vid, KeyboardPid, 0xFF31).Where(d => d.FeatureLength >= 17).ToList();
+
+    static bool Send(IEnumerable<byte[]> reports)
+    {
+        var devs = Devices();
+        if (devs.Count == 0) return false;
+        bool ok = true;
+        foreach (var d in devs)
+            foreach (var r in reports)
+                ok &= Hid.SetFeature(d, r);
+        return ok;
+    }
+
+    static IEnumerable<byte[]> Init() => new[]
+    {
+        new byte[] { Id, 0xB9 },
+        Encoding.ASCII.GetBytes("]ASUS Tech.Inc."), // ']' is 0x5D
+        new byte[] { Id, 0x05, 0x20, 0x31, 0x00, 0x1A },
+    };
+
+    public static bool SetEffect(AuraMode mode, Color c1, Color c2, AuraSpeed speed)
+    {
+        var m = new byte[17];
+        m[0] = Id; m[1] = 0xB3; m[2] = 0x00; // zone 0: everything
+        m[3] = (byte)mode;
+        m[4] = c1.R; m[5] = c1.G; m[6] = c1.B;
+        m[7] = (byte)speed;
+        m[8] = 0x00; // direction
+        m[9] = (byte)(mode == AuraMode.Breathe ? 0x01 : 0x00); // second colour in use
+        m[10] = c2.R; m[11] = c2.G; m[12] = c2.B;
+        return Send(Init().Concat(new[] { m, new byte[] { Id, 0xB5, 0, 0, 0 }, new byte[] { Id, 0xB4 } }));
+    }
+
+    /// <summary>0 off .. 3 brightest.</summary>
+    public static bool SetBrightness(int level) =>
+        Send(Init().Append(new byte[] { Id, 0xBA, 0xC5, 0xC4, (byte)Math.Clamp(level, 0, 3) }));
+
+    /// <summary>
+    /// Bits per zone: boot 0 (light bar: 1), awake 2, sleep 3, shutdown 4. Not yet confirmed on this
+    /// model beyond "awake"; the result is visible and set again by the same screen.
+    /// </summary>
+    public static bool SetPower(AuraPower p)
+    {
+        static byte Bits(bool[] s, int bootBit) =>
+            (byte)((s[0] ? 1 << bootBit : 0) | (s[1] ? 1 << 2 : 0) | (s[2] ? 1 << 3 : 0) | (s[3] ? 1 << 4 : 0));
+        return Send(Init().Append(new byte[] { Id, 0xBD, 0x01, Bits(p.Keyboard, 0), Bits(p.Lightbar, 1), Bits(p.Logo, 0), Bits(p.Rear, 0), 0xFF }));
+    }
+}

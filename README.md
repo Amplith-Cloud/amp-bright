@@ -1,0 +1,35 @@
+# ROG Control
+
+One screen for every setting on the ROG Strix SCAR 18 (G835LXG), in place of Armoury Crate.
+Native Windows (C#, WinForms, .NET 10). Runs as a normal user; no service, no driver.
+
+## What it controls
+
+| Area | How | State |
+|---|---|---|
+| Performance mode (Silent, Balanced, Turbo) | ATKACPI `0x00120075` | works |
+| Temperatures and fans (live) | ATKACPI `0x00120094`, `0x00110013/14/31` | works; GPU temp reads 0 on this model |
+| GPU: Eco, Standard, Ultimate (MUX) | ATKACPI `0x00090020`, `0x00090016` | MUX changes need a restart |
+| Battery charge limit | ATKACPI `0x00120057` | write only; the app remembers it and sets it again at sign-in |
+| Refresh rate | Windows display settings | works |
+| Panel overdrive, Mini LED, boot sound | ATKACPI `0x00050019`, `0x0005002E`, `0x00130022` | Mini LED modes not yet named |
+| Keyboard effect, colours, speed, brightness | Aura HID `0B05:19B6`, usage page `FF31`, report `0x5D` | first test on this laptop pending |
+| Lights per power state (boot, awake, sleep, shutdown) | Aura `0x5D 0xBD` | bit layout not yet confirmed on this model |
+| Per-key colours | probably HID `0B05:193B` (640-byte feature report) | waiting on a USBPcap capture |
+
+Settings are saved in `%APPDATA%\RogControl\settings.json`. With "Start with Windows" on, the app
+starts in the tray at sign-in and applies them. Closing the window sends it to the tray; use Quit
+from the tray menu to exit.
+
+## Armoury Crate
+
+Its services override these settings, so they are disabled (`tools\Disable-ArmouryCrate.ps1`, run
+elevated). The prior state is in `C:\ProgramData\RogControl\armoury-crate-before.json`,
+and `tools\Restore-ArmouryCrate.ps1` (or the button in the app) puts it back.
+
+## Build
+
+    dotnet build src\RogControl -c Release
+    dotnet publish src\RogControl -c Release -o publish
+
+Needs the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`).
