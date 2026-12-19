@@ -91,13 +91,16 @@ public static class Aura
     }
 
     /// <summary>
-    /// Bits per zone: boot 0 (light bar: 1), awake 2, sleep 3, shutdown 4. Not yet confirmed on this
-    /// model beyond "awake"; the result is visible and set again by the same screen.
+    /// 5D BD 01 [keyboard] [light bar] [logo] [rear] FF. Bits, boot/awake/sleep/shutdown:
+    ///   keyboard 0/1/2/3 — awake is bit 1, confirmed on a G835LXG 2026-12-19 (bit 2 turned the keys off)
+    ///   light bar 1/2/3/4 — awake is bit 2, confirmed the same day
+    ///   logo, rear: assumed as the keyboard; not confirmed (the SCAR 18 may have neither)
+    /// Sleep and shutdown bits follow the same pattern and are not yet seen in use.
     /// </summary>
     public static bool SetPower(AuraPower p)
     {
-        static byte Bits(bool[] s, int bootBit) =>
-            (byte)((s[0] ? 1 << bootBit : 0) | (s[1] ? 1 << 2 : 0) | (s[2] ? 1 << 3 : 0) | (s[3] ? 1 << 4 : 0));
+        static byte Bits(bool[] s, int shift) =>
+            (byte)(((s[0] ? 1 : 0) | (s[1] ? 2 : 0) | (s[2] ? 4 : 0) | (s[3] ? 8 : 0)) << shift);
         return Send(Init().Append(new byte[] { Id, 0xBD, 0x01, Bits(p.Keyboard, 0), Bits(p.Lightbar, 1), Bits(p.Logo, 0), Bits(p.Rear, 0), 0xFF }));
     }
 }

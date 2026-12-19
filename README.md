@@ -14,7 +14,7 @@ Native Windows (C#, WinForms, .NET 10). Runs as a normal user; no service, no dr
 | Refresh rate | Windows display settings | works |
 | Panel overdrive, Mini LED, boot sound | ATKACPI `0x00050019`, `0x0005002E`, `0x00130022` | Mini LED modes not yet named |
 | Keyboard effect, colours, speed, brightness | Aura HID `0B05:19B6`, usage page `FF31`, report `0x5D` | first test on this laptop pending |
-| Lights per power state (boot, awake, sleep, shutdown) | Aura `0x5D 0xBD` | bit layout not yet confirmed on this model |
+| Lights per power state (boot, awake, sleep, shutdown) | Aura `0x5D 0xBD` | keyboard bits 0-3 and light bar bits 1-4 confirmed (awake); logo and rear assumed |
 | Per-key colours | probably HID `0B05:193B` (640-byte feature report) | waiting on a USBPcap capture |
 
 Settings are saved in `%APPDATA%\RogControl\settings.json`. With "Start with Windows" on, the app
