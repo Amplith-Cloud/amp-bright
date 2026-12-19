@@ -6,7 +6,8 @@ namespace RogControl.Native;
 /// <summary>Finds HID collections by vendor, product and usage page, and writes feature reports.</summary>
 public static class Hid
 {
-    public sealed record Device(string Path, ushort UsagePage, ushort Usage, int FeatureLength);
+    /// <param name="FeatureReportId">The collection's feature report id: a report with another id is refused.</param>
+    public sealed record Device(string Path, ushort UsagePage, ushort Usage, int FeatureLength, byte FeatureReportId);
 
     public static List<Device> Find(ushort vid, ushort pid, ushort usagePage)
     {
@@ -46,7 +47,12 @@ public static class Hid
         {
             var c = new byte[64];
             HidP_GetCaps(p, c);
-            return new Device(path, BitConverter.ToUInt16(c, 2), BitConverter.ToUInt16(c, 0), BitConverter.ToUInt16(c, 8));
+            // Feature report id: from the first feature value or button cap (HIDP_*_CAPS are 72 bytes, ReportID at offset 2).
+            byte id = 0;
+            ushort nv = BitConverter.ToUInt16(c, 60), nb = BitConverter.ToUInt16(c, 58);
+            if (nv > 0) { var v = new byte[72 * nv]; if (HidP_GetValueCaps(2, v, ref nv, p) == HIDP_STATUS_SUCCESS) id = v[2]; }
+            else if (nb > 0) { var b = new byte[72 * nb]; if (HidP_GetButtonCaps(2, b, ref nb, p) == HIDP_STATUS_SUCCESS) id = b[2]; }
+            return new Device(path, BitConverter.ToUInt16(c, 2), BitConverter.ToUInt16(c, 0), BitConverter.ToUInt16(c, 8), id);
         }
         finally { HidD_FreePreparsedData(p); }
     }
@@ -68,6 +74,9 @@ public static class Hid
     [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(SafeFileHandle h, out IntPtr p);
     [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr p);
     [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr p, byte[] caps);
+    [DllImport("hid.dll")] static extern int HidP_GetValueCaps(int type, byte[] caps, ref ushort len, IntPtr p);
+    [DllImport("hid.dll")] static extern int HidP_GetButtonCaps(int type, byte[] caps, ref ushort len, IntPtr p);
+    const int HIDP_STATUS_SUCCESS = 0x00110000;
     [DllImport("hid.dll", SetLastError = true)] static extern bool HidD_SetFeature(SafeFileHandle h, byte[] b, int len);
     [DllImport("setupapi.dll", SetLastError = true)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr w, int f);
     [DllImport("setupapi.dll", SetLastError = true)] static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, uint i, ref SP_DEVICE_INTERFACE_DATA ifd);

@@ -30,12 +30,17 @@ public static class Aura
     const byte Id = 0x5D;
     public const ushort Vid = 0x0B05, KeyboardPid = 0x19B6, LightingPid = 0x193B;
 
-    public static List<Hid.Device> Devices() =>
-        Hid.Find(Vid, KeyboardPid, 0xFF31).Where(d => d.FeatureLength >= 17).ToList();
+    // The keyboard has two FF31 collections: COL04 takes report 0x5D (Aura), COL03 takes 0x5A (input).
+    // A report sent to a collection with another id is refused, so each goes only where its id belongs.
+    const byte InputId = 0x5A;
 
-    static bool Send(IEnumerable<byte[]> reports)
+    /// <summary>The Aura collections (feature report 0x5D).</summary>
+    public static List<Hid.Device> Devices() =>
+        Hid.Find(Vid, KeyboardPid, 0xFF31).Where(d => d.FeatureReportId == Id).ToList();
+
+    static bool Send(IEnumerable<byte[]> reports, byte id = Id)
     {
-        var devs = Devices();
+        var devs = Hid.Find(Vid, KeyboardPid, 0xFF31).Where(d => d.FeatureReportId == id).ToList();
         if (devs.Count == 0) return false;
         bool ok = true;
         foreach (var d in devs)
@@ -44,11 +49,11 @@ public static class Aura
         return ok;
     }
 
-    static IEnumerable<byte[]> Init() => new[]
+    static IEnumerable<byte[]> Init(byte id = Id) => new[]
     {
-        new byte[] { Id, 0xB9 },
-        Encoding.ASCII.GetBytes("]ASUS Tech.Inc."), // ']' is 0x5D
-        new byte[] { Id, 0x05, 0x20, 0x31, 0x00, 0x1A },
+        new byte[] { id, 0xB9 },
+        Encoding.ASCII.GetBytes(((char)id) + "ASUS Tech.Inc."), // ']' is 0x5D, 'Z' is 0x5A
+        new byte[] { id, 0x05, 0x20, 0x31, 0x00, 0x1A },
     };
 
     public static bool SetEffect(AuraMode mode, Color c1, Color c2, AuraSpeed speed)
@@ -65,8 +70,13 @@ public static class Aura
     }
 
     /// <summary>0 off .. 3 brightest.</summary>
-    public static bool SetBrightness(int level) =>
-        Send(Init().Append(new byte[] { Id, 0xBA, 0xC5, 0xC4, (byte)Math.Clamp(level, 0, 3) }));
+    public static bool SetBrightness(int level)
+    {
+        byte l = (byte)Math.Clamp(level, 0, 3);
+        bool ok = Send(Init().Append(new byte[] { Id, 0xBA, 0xC5, 0xC4, l }));
+        Send(Init(InputId).Append(new byte[] { InputId, 0xBA, 0xC5, 0xC4, l }), InputId); // the input collection too; best effort
+        return ok;
+    }
 
     /// <summary>
     /// Bits per zone: boot 0 (light bar: 1), awake 2, sleep 3, shutdown 4. Not yet confirmed on this
