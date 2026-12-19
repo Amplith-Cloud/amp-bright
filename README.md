@@ -13,7 +13,7 @@ Native Windows (C#, WinForms, .NET 10). Runs as a normal user; no service, no dr
 | Battery charge limit | ATKACPI `0x00120057` | write only; the app remembers it and sets it again at sign-in |
 | Refresh rate | Windows display settings | works |
 | Panel overdrive, Mini LED, boot sound | ATKACPI `0x00050019`, `0x0005002E`, `0x00130022` | Mini LED modes not yet named |
-| Keyboard effect, colours, speed, brightness | Aura HID `0B05:19B6`, usage page `FF31`, report `0x5D` | first test on this laptop pending |
+| Keyboard effect, colours, speed, brightness | Aura HID `0B05:19B6`, usage page `FF31`, report `0x5D` | works (confirmed on a G835LXG) |
 | Lights per power state (boot, awake, sleep, shutdown) | Aura `0x5D 0xBD` | keyboard bits 0-3 and light bar bits 1-4 confirmed (awake); logo and rear assumed |
 | Per-key colours | probably HID `0B05:193B` (640-byte feature report) | waiting on a USBPcap capture |
 
