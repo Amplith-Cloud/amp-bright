@@ -109,6 +109,7 @@ public sealed class MainForm : Form
         _c2 = Btn("Colour 2", (_, _) => PickColour(2), 96);
         light.Controls.Add(Row(Lbl("Effect", dim: true), _mode, Lbl("Speed", dim: true), _speed));
         light.Controls.Add(Row(_c1, _c2, Btn("Apply effect", (_, _) => ApplyEffect())));
+        light.Controls.Add(Row(Btn("Lights on (reset)", (_, _) => LightsOn()), Lbl("all lights allowed, full brightness, this effect", dim: true)));
         light.Controls.Add(Row(Lbl("Brightness", dim: true), _bright));
         _bright.Scroll += (_, _) => SetBrightness(_bright.Value);
         light.Controls.Add(Lbl(" "));
@@ -336,6 +337,19 @@ public sealed class MainForm : Form
         bool ok = Aura.SetEffect(mode, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), speed);
         if (ok) { _s.AuraMode = mode; _s.AuraSpeed = speed; _s.Save(); }
         Report(ok, $"Lighting {mode}");
+    }
+
+    void LightsOn()
+    {
+        var mode = (AuraMode)_mode.SelectedItem!; var speed = (AuraSpeed)_speed.SelectedItem!;
+        bool ok = Aura.LightsOn(mode, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), speed);
+        if (ok)
+        {
+            _s.AuraMode = mode; _s.AuraSpeed = speed; _s.AuraBrightness = 3; _s.AuraPower = null; _s.Save();
+            _bright.Value = 3;
+            for (int z = 0; z < 4; z++) for (int c = 0; c < 4; c++) _power[z, c].Checked = true;
+        }
+        Report(ok, "Lights on (reset)");
     }
 
     void SetBrightness(int level)

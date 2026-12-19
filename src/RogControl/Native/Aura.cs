@@ -32,7 +32,7 @@ public static class Aura
 
     // The keyboard has two FF31 collections: COL04 takes report 0x5D (Aura), COL03 takes 0x5A (input).
     // A report sent to a collection with another id is refused, so each goes only where its id belongs.
-    const byte InputId = 0x5A;
+    // Only 0x5D is written: see SetBrightness.
 
     /// <summary>The Aura collections (feature report 0x5D).</summary>
     public static List<Hid.Device> Devices() =>
@@ -72,9 +72,21 @@ public static class Aura
     /// <summary>0 off .. 3 brightest.</summary>
     public static bool SetBrightness(int level)
     {
+        // 0x5D only. A copy sent to the input collection (0x5A, COL03) on 2026-12-19 was followed by
+        // every light going dark; nothing about that collection is known, so nothing is sent there.
         byte l = (byte)Math.Clamp(level, 0, 3);
-        bool ok = Send(Init().Append(new byte[] { Id, 0xBA, 0xC5, 0xC4, l }));
-        Send(Init(InputId).Append(new byte[] { InputId, 0xBA, 0xC5, 0xC4, l }), InputId); // the input collection too; best effort
+        return Send(Init().Append(new byte[] { Id, 0xBA, 0xC5, 0xC4, l }));
+    }
+
+    /// <summary>
+    /// Lights back on: every zone allowed in every power state, full brightness, then the given effect.
+    /// Brought the test laptop's keyboard back on 2026-12-19 after it went dark.
+    /// </summary>
+    public static bool LightsOn(AuraMode mode, Color c1, Color c2, AuraSpeed speed)
+    {
+        bool ok = Send(Init().Append(new byte[] { Id, 0xBD, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }));
+        ok &= SetBrightness(3);
+        ok &= SetEffect(mode, c1, c2, speed);
         return ok;
     }
 
