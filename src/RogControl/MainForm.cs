@@ -47,7 +47,9 @@ public sealed class MainForm : Form
     {
         Text = "ROG Control — Strix SCAR 18";
         BackColor = Back; ForeColor = Theme.Text; Font = Body;
-        ClientSize = new Size(1180, 760); MinimumSize = new Size(1000, 680);
+        var wa = Screen.PrimaryScreen!.WorkingArea; // sizes scale with the display, capped to the screen
+        ClientSize = new Size(Math.Min(Theme.S(1180), wa.Width * 95 / 100), Math.Min(Theme.S(760), wa.Height * 92 / 100));
+        MinimumSize = new Size(Math.Min(Theme.S(1000), wa.Width * 9 / 10), Math.Min(Theme.S(680), wa.Height * 9 / 10));
         StartPosition = FormStartPosition.CenterScreen;
         Icon = SystemIcons.Application;
 
@@ -127,7 +129,7 @@ public sealed class MainForm : Form
         light.Controls.Add(Btn("Apply power states", (_, _) => ApplyPower()));
         light.Controls.Add(Lbl(" "));
         light.Controls.Add(Lbl("Per-key colours", font: Theme.Title));
-        light.Controls.Add(Lbl("Waiting on the lighting-controller capture (USBPcap is installed;\nit needs a restart). The per-key map lands here.", dim: true));
+        light.Controls.Add(Row(Btn("Per-key colours…", (_, _) => OpenPerKey()), _perKeyNow));
 
         Controls.Add(grid);
         var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Theme.Card, Padding = new Padding(12, 5, 12, 0) };
@@ -143,13 +145,17 @@ public sealed class MainForm : Form
         _tray.ContextMenuStrip.Items.Add("Open", null, (_, _) => ShowFromTray());
         _tray.ContextMenuStrip.Items.Add("Quit", null, (_, _) => { _quit = true; Close(); });
 
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(ApplySavedLighting); };
         _tick.Tick += (_, _) => Poll();
         LoadState();
         if (startInTray) { ApplySaved(); WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
+        else if (Environment.GetCommandLineArgs().Contains("--perkey")) Shown += (_, _) => OpenPerKey();
         _tick.Start();
     }
 
     bool _loading, _quit;
+    PerKeyForm? _perKey;
+    readonly Label _perKeyNow = Lbl("", dim: true);
 
     protected override void OnResize(EventArgs e)
     {
@@ -207,6 +213,7 @@ public sealed class MainForm : Form
         for (int z = 0; z < 4; z++) for (int c = 0; c < 4; c++) _power[z, c].Checked = zones[z][c];
 
         _autostart.Checked = Registry.GetValue(RunKey, "RogControl", null) != null;
+        RefreshPerKeyNow();
         RefreshAc();
         if (Aura.Devices().Count == 0) Report(false, "Aura keyboard controller (0B05:19B6, FF31) not found");
         _loading = false;
@@ -217,11 +224,30 @@ public sealed class MainForm : Form
     {
         if (_s.PerformanceMode is { } pm) _acpi.Set(AtkAcpi.PerformanceMode, pm);
         if (_s.BatteryLimit is { } bl) _acpi.Set(AtkAcpi.BatteryLimit, bl);
-        if (_s.AuraMode is { } m) Aura.SetEffect(m, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), _s.AuraSpeed);
-        if (_s.AuraBrightness is { } b) Aura.SetBrightness(b);
-        if (_s.AuraPower is { } p) Aura.SetPower(p);
+        ApplySavedLighting();
         RefreshPerf();
     }
+
+    /// <summary>Lighting only: at sign-in and after the laptop wakes (per-key colours are not kept by the firmware).</summary>
+    void ApplySavedLighting()
+    {
+        if (!_s.PerKeyActive && _s.AuraMode is { } m) Aura.SetEffect(m, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), _s.AuraSpeed);
+        if (_s.AuraBrightness is { } b) Aura.SetBrightness(b);
+        if (_s.AuraPower is { } p) Aura.SetPower(p);
+        if (_s.PerKeyActive && _s.PerKeyColors is { Length: Aura.TotalLeds } pk) Aura.SetDirect(pk.Select(Color.FromArgb).ToArray());
+    }
+
+    void OpenPerKey()
+    {
+        if (_perKey is { IsDisposed: false }) { _perKey.Activate(); return; }
+        _perKey = new PerKeyForm(_s, Icon!);
+        _perKey.FormClosed += (_, _) => RefreshPerKeyNow();
+        _perKey.Applied += RefreshPerKeyNow;
+        _perKey.Show(this);
+        RefreshPerKeyNow();
+    }
+
+    void RefreshPerKeyNow() => _perKeyNow.Text = _s.PerKeyActive ? "on: the keyboard shows your per-key colours" : "off: the keyboard shows the effect above";
 
     void Poll()
     {
@@ -335,7 +361,7 @@ public sealed class MainForm : Form
     {
         var mode = (AuraMode)_mode.SelectedItem!; var speed = (AuraSpeed)_speed.SelectedItem!;
         bool ok = Aura.SetEffect(mode, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), speed);
-        if (ok) { _s.AuraMode = mode; _s.AuraSpeed = speed; _s.Save(); }
+        if (ok) { _s.AuraMode = mode; _s.AuraSpeed = speed; _s.PerKeyActive = false; _s.Save(); RefreshPerKeyNow(); }
         Report(ok, $"Lighting {mode}");
     }
 
@@ -345,7 +371,7 @@ public sealed class MainForm : Form
         bool ok = Aura.LightsOn(mode, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), speed);
         if (ok)
         {
-            _s.AuraMode = mode; _s.AuraSpeed = speed; _s.AuraBrightness = 3; _s.AuraPower = null; _s.Save();
+            _s.AuraMode = mode; _s.AuraSpeed = speed; _s.AuraBrightness = 3; _s.AuraPower = null; _s.PerKeyActive = false; _s.Save(); RefreshPerKeyNow();
             _bright.Value = 3;
             for (int z = 0; z < 4; z++) for (int c = 0; c < 4; c++) _power[z, c].Checked = true;
         }

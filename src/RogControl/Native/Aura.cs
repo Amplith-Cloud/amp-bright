@@ -23,12 +23,18 @@ public sealed class AuraPower
 /// <summary>
 /// ASUS Aura over the keyboard's vendor HID collection (0B05:19B6, usage page FF31, report 0x5D).
 /// Effects, colours, brightness and power states use the long-established Aura messages.
-/// Per-key colour goes elsewhere (probably 0B05:193B) and is not known yet: it waits on a capture.
+/// Per-key colour is "direct" mode on the same collection (5D BC ...), as OpenRGB's Aura Core
+/// laptop controller does it; confirmed on a G835LXG 2026-12-21 (LED 21 = Esc).
+/// 0B05:193B (report 0x5E, 640 bytes) is the lid's AniMe/Slash matrix, not the keyboard.
 /// </summary>
 public static class Aura
 {
     const byte Id = 0x5D;
     public const ushort Vid = 0x0B05, KeyboardPid = 0x19B6, LightingPid = 0x193B;
+
+    /// <summary>Keyboard LEDs 0..166 (a grid 21 wide: index = row * 21 + column), then the light bar,
+    /// logo and other zones from 167, sent in the frame's last packet (18 fit).</summary>
+    public const int KeyLeds = 167, ExtraLeds = 18, TotalLeds = KeyLeds + ExtraLeds, GridWidth = 21;
 
     // The keyboard has two FF31 collections: COL04 takes report 0x5D (Aura), COL03 takes 0x5A (input).
     // A report sent to a collection with another id is refused, so each goes only where its id belongs.
@@ -88,6 +94,32 @@ public static class Aura
         ok &= SetBrightness(3);
         ok &= SetEffect(mode, c1, c2, speed);
         return ok;
+    }
+
+    /// <summary>
+    /// One colour per LED (TotalLeds of them). Switches the keyboard to direct mode (5D BC), then
+    /// sends the keys 16 per packet: 5D BC 00 01 01 01 [start] [count] 00 R G B ..., then the
+    /// zones from LED 167 in a closing packet 5D BC 00 01 04 00 00 00 00 R G B ...
+    /// The firmware does not keep it: it is gone after a power cycle, so it is sent again at sign-in.
+    /// </summary>
+    public static bool SetDirect(IReadOnlyList<Color> leds)
+    {
+        var reports = new List<byte[]>(Init()) { new byte[] { Id, 0xBC } };
+        Color At(int i) => i < leds.Count ? leds[i] : Color.Black;
+        for (int start = 0; start < KeyLeds; start += 16)
+        {
+            int n = Math.Min(16, KeyLeds - start);
+            var m = new byte[64];
+            m[0] = Id; m[1] = 0xBC; m[2] = 0x00; m[3] = 0x01; m[4] = 0x01; m[5] = 0x01;
+            m[6] = (byte)start; m[7] = (byte)n; m[8] = 0x00;
+            for (int k = 0; k < n; k++) { var c = At(start + k); m[9 + k * 3] = c.R; m[10 + k * 3] = c.G; m[11 + k * 3] = c.B; }
+            reports.Add(m);
+        }
+        var last = new byte[64];
+        last[0] = Id; last[1] = 0xBC; last[2] = 0x00; last[3] = 0x01; last[4] = 0x04;
+        for (int k = 0; k < ExtraLeds; k++) { var c = At(KeyLeds + k); last[9 + k * 3] = c.R; last[10 + k * 3] = c.G; last[11 + k * 3] = c.B; }
+        reports.Add(last);
+        return Send(reports);
     }
 
     /// <summary>

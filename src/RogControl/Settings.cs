@@ -14,6 +14,10 @@ public sealed class Settings
     public AuraSpeed AuraSpeed { get; set; } = Native.AuraSpeed.Medium;
     public int? AuraBrightness { get; set; }
     public AuraPower? AuraPower { get; set; }
+    /// <summary>True when the per-key colours, not AuraMode, are what the keyboard shows.</summary>
+    public bool PerKeyActive { get; set; }
+    /// <summary>ARGB per LED, Aura.TotalLeds long.</summary>
+    public int[]? PerKeyColors { get; set; }
 
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RogControl");
     static readonly string File_ = Path.Combine(Dir, "settings.json");
