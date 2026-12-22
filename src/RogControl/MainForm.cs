@@ -172,8 +172,15 @@ public sealed class MainForm : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        if (WindowState == FormWindowState.Minimized) { ShowInTaskbar = false; Hide(); }
+        // Minimise = tray. Not while the window is being rebuilt: changing ShowInTaskbar rebuilds it,
+        // the rebuild raises Resize while still minimised, and setting ShowInTaskbar there rebuilt it
+        // again, without end (the stack overflow seen when opening the window from the tray).
+        if (_toTray || RecreatingHandle || WindowState != FormWindowState.Minimized || !Visible) return;
+        _toTray = true;
+        try { Hide(); ShowInTaskbar = false; }
+        finally { _toTray = false; }
     }
+    bool _toTray;
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -183,7 +190,15 @@ public sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
-    void ShowFromTray() { Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
+    // Restore first, then the taskbar button, then show: the rebuild ShowInTaskbar causes then
+    // happens while the window is neither minimised nor visible, so OnResize leaves it alone.
+    void ShowFromTray()
+    {
+        _toTray = true;
+        try { WindowState = FormWindowState.Normal; ShowInTaskbar = true; }
+        finally { _toTray = false; }
+        Show(); Activate();
+    }
 
     void Report(bool ok, string what)
     {
