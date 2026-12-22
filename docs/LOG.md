@@ -144,7 +144,48 @@ With the keyboard showing a per-key frame (Swirl, app stopped), a plain effect c
 firmware's Breathing effect (red and blue) then ran as normal. Starting the app again put Swirl
 back. So the two modes switch cleanly in both directions, with no reset needed.
 
+## 2026-12-22: power-state lighting (`5D BD 01 kb bar logo rear FF`)
+
+What was tested, one value at a time, with you looking at the laptop:
+
+| Byte | Value | Keys / bar while awake |
+|---|---|---|
+| keyboard | 0x01, 0x02, 0x04, 0x07 | keys dark |
+| keyboard | 0x08 | keys lit (per-key mode and effect mode) |
+| light bar | 0x10 | bar dark |
+| light bar | 0x04 | bar lit |
+
+- The keyboard's awake bit is 0x08. The 2026-12-19 note ("bit 1") was wrong, and the app's old
+  default (0x03) turned the keys off. That was the first bug you reported.
+- The light bar's awake bit is 0x04, as the code already had it.
+- The keyboard byte probably uses the interleaved layout from asusctl (logo boot 0x01, keys boot
+  0x02, logo awake 0x04, keys awake 0x08, sleep 0x10/0x20, shutdown 0x40/0x80). Only the keys' awake
+  bit is confirmed.
+- **Sleep:** Windows sleep on this laptop is Modern Standby. It turned every light off, even with
+  every bit on (three sleeps, 8-30 s each).
+- **Lid closed** (lid set to do nothing) is what brings in the firmware's sleep lighting. With the
+  bar's sleep bit (0x08) on, closing the lid made the bar, logo and lid panel pulse, and opening
+  it left the keys pulsing too: the firmware had left per-key mode. With that bit off, the bar and
+  logo keep swirling and the keys go dark while the lid is shut.
+- The light settings for boot and awake are now the default (keys 0x5F, bar 0x06): no sleep
+  pulse while the lid is shut.
+
+## 2026-12-22: three fixes found while testing
+
+- **Opening the window from the tray crashed the app.** The cause was a stack overflow: setting
+  ShowInTaskbar while minimised rebuilt the window, which raised Resize, which set it again. There
+  were three crashes in the Windows error archive, read with dotnet-dump.
+- **The app's power settings used the wrong keyboard bit.** Fixed as above.
+- **The animation did not start when the app was started any way except at sign-in** (for example
+  after `install.ps1`). The keyboard held the old copy's last frame. Saved settings now apply on
+  every start.
+
+Added at the same time:
+- A watchdog restarts per-key movement if it should be running and isn't.
+- The stream re-sends the per-key mode switch every 2 s, so it recovers if the firmware takes over.
+- A short log at `%LOCALAPPDATA%\RogControl\log.txt`.
+
 ## Not yet checked
 
-- The power-state bits for sleep and shutdown.
+- Shutdown lighting bits, and the logo and rear bytes.
 - Performance mode 3 and the names of the Mini LED modes.

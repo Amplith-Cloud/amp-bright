@@ -62,12 +62,12 @@ Details are in [docs/LOG.md](docs/LOG.md).
 | Refresh rate | Windows display settings | works |
 | Panel overdrive, Mini LED, boot sound | ATKACPI `0x00050019`, `0x0005002E`, `0x00130022` | Mini LED modes not yet named |
 | Keyboard effect, colours, speed, brightness | Aura HID `0B05:19B6`, usage page `FF31`, report `0x5D` | works (confirmed on a G835LXG) |
-| Lights per power state (boot, awake, sleep, shutdown) | Aura `0x5D 0xBD` | keyboard bits 0-3 and light bar bits 1-4 confirmed (awake); logo and rear assumed |
+| Lights per power state (boot, awake, sleep, shutdown) | Aura `0x5D 0xBD` | awake bits confirmed: keys 0x08, light bar 0x04 (2026-12-22). Windows sleep (Modern Standby) turns all lights off; the firmware's sleep lighting shows when the lid is closed. Shutdown bits not yet confirmed; see docs/LOG.md |
 | Per-key colours | HID `0B05:19B6` direct mode (`5D BC`, 16 LEDs a packet; LEDs 0-166 keys on a 21-wide grid, 167-184 light bar and other zones), as in OpenRGB's Aura Core laptop controller | works (confirmed on a G835LXG 2026-12-21); key names come from the in-app mapping, saved in `%APPDATA%\RogControl\keymap.json`; reapplied at sign-in and on wake (the firmware does not keep it). The light bar has its own packet, `5D BC 02 01 00 00 00 00 00` + 12 RGB segments, found by capturing AURA Creator with USBPcap (2026-12-21); keys are sent as 168 LEDs, then the bar, then the closing packet (logo). Any effect command leaves per-key mode cleanly, and the app's next per-key frame takes over again (both confirmed 2026-12-22) |
 | Movement over per-key colours: Cloud, Swirl, Rainbow sweep, Colour wave, Breathe, Light bar chase | per-key frames streamed at 30 a second from a background thread (one open handle) | works (all six confirmed on a G835LXG, 2026-12-21/22); 0.18% CPU at 30 fps (see "Performance" above); pauses when the screen is locked or the laptop sleeps; runs only while the app runs |
 | Lid matrix (AniMe/Slash, 68x34) | HID `0B05:193B` report `0x5E`, 640 bytes | not in this app; see AniMe Studio |
 
-Settings are saved in `%APPDATA%\RogControl\settings.json`. With "Start with Windows" on, the app
+Settings are saved in `%APPDATA%\RogControl\settings.json`; a short diagnostic log is kept in `%LOCALAPPDATA%\RogControl\log.txt`. With "Start with Windows" on, the app
 starts in the tray at sign-in and applies them. Closing the window sends it to the tray; use Quit
 from the tray menu to exit.
 

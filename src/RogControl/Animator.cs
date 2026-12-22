@@ -20,10 +20,13 @@ sealed class Animator : IDisposable
     float _w = 1, _h = 1;
     Thread? _thread;
     volatile bool _run, _paused;
+    volatile int _gen; // each thread runs only while its generation is current, so an old one that
+                       // outlived Stop's wait cannot carry on beside a new one
 
     public Animator(Settings s) { _s = s; Layout(KeyMap.Load()); }
 
-    public bool Running => _run;
+    /// <summary>True only while the streaming thread is really alive.</summary>
+    public bool Running => _run && _thread is { IsAlive: true };
 
     /// <summary>LED positions, from the key map (it decides where the bar's front edge is).</summary>
     public void Layout(KeyMap map)
@@ -44,29 +47,43 @@ sealed class Animator : IDisposable
 
     public void Start()
     {
-        if (_run) return;
+        if (Running) return;
+        Log.Write("animation start");
         _run = true;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "Lighting animation", Priority = ThreadPriority.BelowNormal };
+        int gen = ++_gen;
+        _thread = new Thread(() => Loop(gen)) { IsBackground = true, Name = "Lighting animation", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
     }
 
-    public void Stop()
+    public void Stop([System.Runtime.CompilerServices.CallerMemberName] string by = "")
     {
+        if (_run) Log.Write($"animation stop ({by})");
         _run = false;
         _thread?.Join(500);
         _thread = null;
     }
 
     /// <summary>Hold the last frame (screen locked, sleeping, or the key mapper needs the keyboard).</summary>
-    public bool Paused { get => _paused; set => _paused = value; }
+    public bool Paused
+    {
+        get => _paused;
+        set { if (_paused != value) Log.Write(value ? "animation paused" : "animation resumed"); _paused = value; }
+    }
 
-    void Loop()
+    void Loop(int gen)
+    {
+        try { Run(gen); }
+        catch (Exception e) { Log.Write("animation thread failed: " + e); }
+        finally { Log.Write("animation thread ended"); }
+    }
+
+    void Run(int gen)
     {
         using var stream = new Aura.DirectStream();
         var clock = Stopwatch.StartNew();
         var frame = new Color[Aura.TotalLeds];
         long next = 0;
-        while (_run)
+        while (_run && gen == _gen)
         {
             if (_paused) { Thread.Sleep(200); continue; }
             Render(clock.Elapsed.TotalSeconds, frame);

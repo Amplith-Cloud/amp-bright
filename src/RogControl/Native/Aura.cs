@@ -139,12 +139,15 @@ public static class Aura
     }
 
     /// <summary>
-    /// Per-key frames many times a second (animation): the collection stays open and the mode switch
-    /// is sent once. If a write fails (device gone, sleep), the next frame reopens it.
+    /// Per-key frames many times a second (animation): the collection stays open. If a write fails
+    /// (device gone, sleep), the next frame reopens it. The mode switch is sent again every two
+    /// seconds: the firmware can leave per-key mode on its own (closing the lid with sleep lighting
+    /// on starts its pulse), and frames sent outside per-key mode are ignored without an error.
     /// </summary>
     public sealed class DirectStream : IDisposable
     {
         Hid.Writer? _w;
+        long _modeAt;
 
         public bool Frame(IReadOnlyList<Color> leds)
         {
@@ -152,7 +155,13 @@ public static class Aura
             {
                 var d = Devices().FirstOrDefault();
                 if (d == null || (_w = Hid.Writer.Open(d)) == null) return false;
+                _modeAt = 0;
+            }
+            long now = Environment.TickCount64;
+            if (now - _modeAt >= 2000)
+            {
                 foreach (var r in Init().Append(new byte[] { Id, 0xBC })) _w.Send(r);
+                _modeAt = now;
             }
             bool ok = true;
             foreach (var r in DirectFrame(leds)) ok &= _w.Send(r);
@@ -164,16 +173,28 @@ public static class Aura
     }
 
     /// <summary>
-    /// 5D BD 01 [keyboard] [light bar] [logo] [rear] FF. Bits, boot/awake/sleep/shutdown:
-    ///   keyboard 0/1/2/3 — awake is bit 1, confirmed on a G835LXG 2026-12-19 (bit 2 turned the keys off)
-    ///   light bar 1/2/3/4 — awake is bit 2, confirmed the same day
-    ///   logo, rear: assumed as the keyboard; not confirmed (the SCAR 18 may have neither)
-    /// Sleep and shutdown bits follow the same pattern and are not yet seen in use.
+    /// 5D BD 01 [keyboard] [light bar] [logo] [rear] FF.
+    ///   Keyboard byte, awake: bit 3 (0x08), tested on a G835LXG 2026-12-22 in per-key and in effect
+    ///   mode: 0x08 lights the keys; 0x01, 0x02, 0x04 and 0x07 leave them dark. (The 2026-12-19 note
+    ///   "awake is bit 1" was wrong, and the old default 0x03 turned the keys off.) The rest of the
+    ///   byte is probably asusctl's interleaved layout (logo boot 0x01, keys boot 0x02, logo awake
+    ///   0x04, keys awake 0x08, then sleep 0x10/0x20, shutdown 0x40/0x80), not confirmed.
+    ///   Light bar byte, awake: bit 2 (0x04), tested the same day (0x10 leaves it dark); boot 1,
+    ///   sleep 3, shutdown 4 assumed.
+    ///   Logo and rear bytes: not worked out.
+    /// Sleep: Windows sleep here is Modern Standby, and it turns every light off whatever the bits.
+    /// Closing the lid (set to do nothing) is what brings in the firmware's sleep lighting: with the
+    /// bar's sleep bit on, the bar, logo and lid panel pulse; with it off, they keep their awake
+    /// lighting and the keys go dark. Shutdown bits not yet tested.
     /// </summary>
     public static bool SetPower(AuraPower p)
     {
         static byte Bits(bool[] s, int shift) =>
             (byte)(((s[0] ? 1 : 0) | (s[1] ? 2 : 0) | (s[2] ? 4 : 0) | (s[3] ? 8 : 0)) << shift);
-        return Send(Init().Append(new byte[] { Id, 0xBD, 0x01, Bits(p.Keyboard, 0), Bits(p.Lightbar, 1), Bits(p.Logo, 0), Bits(p.Rear, 0), 0xFF }));
+        // Keyboard: keys boot/awake/sleep/shutdown at 0x02/0x08/0x20/0x80 (awake confirmed);
+        // the logo bits between them are left on, as they were before these settings were touched.
+        static byte Keys(bool[] s) =>
+            (byte)(0x55 | (s[0] ? 0x02 : 0) | (s[1] ? 0x08 : 0) | (s[2] ? 0x20 : 0) | (s[3] ? 0x80 : 0));
+        return Send(Init().Append(new byte[] { Id, 0xBD, 0x01, Keys(p.Keyboard), Bits(p.Lightbar, 1), Bits(p.Logo, 0), Bits(p.Rear, 0), 0xFF }));
     }
 }

@@ -148,18 +148,25 @@ public sealed class MainForm : Form
 
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
         {
+            Log.Write($"power: {e.Mode}");
             if (e.Mode == Microsoft.Win32.PowerModes.Suspend) _anim.Paused = true;
             if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(() => { _anim.Paused = false; ApplySavedLighting(); });
         };
         // Animation holds still while the screen is locked: nobody is looking, and it saves power.
         Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) =>
         {
+            Log.Write($"session: {e.Reason}");
             if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _anim.Paused = true;
             if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) _anim.Paused = false;
         };
-        _tick.Tick += (_, _) => Poll();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Log.Write("display settings changed");
+        _tick.Tick += (_, _) => { Poll(); KeepAnimating(); };
+        Log.Write($"started{(startInTray ? " in the tray" : "")}");
         LoadState();
-        if (startInTray) { ApplySaved(); WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
+        // Saved settings go to the laptop on every start, not only at sign-in: started any other way
+        // (after an update, or by hand) the keyboard otherwise kept the old copy's last frame, frozen.
+        ApplySaved();
+        if (startInTray) { WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
         else if (Environment.GetCommandLineArgs().Contains("--perkey")) Shown += (_, _) => OpenPerKey();
         _tick.Start();
     }
@@ -268,6 +275,18 @@ public sealed class MainForm : Form
             if (_s.Animation == AnimKind.None) Aura.SetDirect(pk);
             else { _anim.SetBase(pk); _anim.Start(); }
         }
+    }
+
+    /// <summary>
+    /// Watchdog, every two seconds: if per-key movement is wanted but its thread is not running
+    /// (and nothing has paused it, and the per-key editor is not driving the keyboard), start it again.
+    /// </summary>
+    void KeepAnimating()
+    {
+        if (!_s.PerKeyActive || _s.Animation == AnimKind.None || _anim.Running || _anim.Paused || _perKey is { IsDisposed: false }) return;
+        if (_s.PerKey() is not { } pk) return;
+        Log.Write("watchdog: animation wanted but not running; starting it");
+        _anim.SetBase(pk); _anim.Start();
     }
 
     void OpenPerKey()
