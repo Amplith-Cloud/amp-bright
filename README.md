@@ -1,4 +1,4 @@
-﻿# ROG Control
+# ROG Control
 
 One screen for every setting on the ROG Strix SCAR 18 (G835LXG), in place of Armoury Crate.
 Native Windows (C#, WinForms, .NET 10). Runs as a normal user; no service, no driver.
@@ -43,3 +43,11 @@ Publishes to `%LOCALAPPDATA%\Programs\RogControl`, sets the HKCU Run entry
 update; `-NoStartup` removes the Run entry, `-NoLaunch` skips starting it. No admin needed.
 
 Needs the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`).
+
+## Licence
+
+GPL-3.0; see `LICENSE`.
+
+Not affiliated with or endorsed by ASUS. ROG, Armoury Crate and AURA are ASUS trademarks, used here
+only to say which hardware and software this works with. It writes to the laptop's firmware
+interfaces directly; use it at your own risk. Tested only on the ROG Strix SCAR 18 (G835LXG).
