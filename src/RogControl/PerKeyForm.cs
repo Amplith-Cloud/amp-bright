@@ -236,7 +236,10 @@ sealed class PerKeyForm : Form
         var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
         int msg = (int)wParam;
         bool down = msg is 0x100 or 0x104, up = msg is 0x101 or 0x105;
-        if (down && _held.Add((int)k.vkCode))
+        // Only the first key of a chord counts: the Copilot key sends Win, Shift and F23 together,
+        // which on 2026-12-21 filled three LEDs with one press.
+        bool first = _held.Count == 0;
+        if (down && _held.Add((int)k.vkCode) && first)
         {
             var name = KeyName((int)k.vkCode, (k.flags & 1) != 0);
             BeginInvoke(() => { if (_learn >= 0 && !_naming) Learned(name); });
@@ -340,7 +343,7 @@ sealed class KeyboardView : Control
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var zonesTop = RectOf(Aura.KeyLeds).Top;
-        TextRenderer.DrawText(g, "Light bar, logo and other zones", Theme.Body, new Point(Pad, zonesTop - Theme.S(24)), Theme.Dim);
+        TextRenderer.DrawText(g, "Logo and other zones. The light bar is dark while per-key colours are on: the firmware does not drive it in this mode (choose an effect to light it).", Theme.Body, new Point(Pad, zonesTop - Theme.S(24)), Theme.Dim);
         using var edge = new Pen(Theme.Edge);
         using var hi = new Pen(Color.White, Theme.S(3));
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
