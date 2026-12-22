@@ -19,6 +19,16 @@ public sealed class Settings
     /// <summary>ARGB per LED, Aura.TotalLeds long.</summary>
     public int[]? PerKeyColors { get; set; }
 
+    /// <summary>The saved per-key colours padded to the current LED count (older saves are shorter:
+    /// the light bar came later), or null when none are saved.</summary>
+    public Color[]? PerKey()
+    {
+        if (PerKeyColors is not { Length: > 0 } saved) return null;
+        var c = new Color[Aura.TotalLeds];
+        for (int i = 0; i < c.Length; i++) c[i] = Color.FromArgb(i < saved.Length ? saved[i] : AuraColor1);
+        return c;
+    }
+
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RogControl");
     static readonly string File_ = Path.Combine(Dir, "settings.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };

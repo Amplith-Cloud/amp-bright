@@ -234,7 +234,7 @@ public sealed class MainForm : Form
         if (!_s.PerKeyActive && _s.AuraMode is { } m) Aura.SetEffect(m, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), _s.AuraSpeed);
         if (_s.AuraBrightness is { } b) Aura.SetBrightness(b);
         if (_s.AuraPower is { } p) Aura.SetPower(p);
-        if (_s.PerKeyActive && _s.PerKeyColors is { Length: Aura.TotalLeds } pk) Aura.SetDirect(pk.Select(Color.FromArgb).ToArray());
+        if (_s.PerKeyActive && _s.PerKey() is { } pk) Aura.SetDirect(pk);
     }
 
     void OpenPerKey()

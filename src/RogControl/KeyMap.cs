@@ -33,5 +33,5 @@ public sealed class KeyMap
         File.WriteAllText(File_, JsonSerializer.Serialize(this, Opts));
     }
 
-    public string Name(int led) => Labels.TryGetValue(led, out var n) ? n : (led >= Aura.KeyLeds ? $"Zone {led - Aura.KeyLeds + 1}" : $"#{led}");
+    public string Name(int led) => Labels.TryGetValue(led, out var n) ? n : (led >= Aura.BarStart ? $"Bar {led - Aura.BarStart + 1}" : led >= Aura.KeyLeds ? $"Zone {led - Aura.KeyLeds + 1}" : $"#{led}");
 }

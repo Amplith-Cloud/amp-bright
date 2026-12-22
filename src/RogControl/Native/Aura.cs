@@ -32,9 +32,16 @@ public static class Aura
     const byte Id = 0x5D;
     public const ushort Vid = 0x0B05, KeyboardPid = 0x19B6, LightingPid = 0x193B;
 
-    /// <summary>Keyboard LEDs 0..166 (a grid 21 wide: index = row * 21 + column), then the light bar,
-    /// logo and other zones from 167, sent in the frame's last packet (18 fit).</summary>
-    public const int KeyLeds = 167, ExtraLeds = 18, TotalLeds = KeyLeds + ExtraLeds, GridWidth = 21;
+    /// <summary>
+    /// LED numbering used by this app (kept stable so saved maps and colours still fit):
+    ///   0..166   keys, a grid 21 wide (index = row * 21 + column)
+    ///   167..184 the frame's closing packet: 167 is the logo, the rest unused on the SCAR 18
+    ///   185..196 the light bar, 12 segments, in its own packet (5D BC 02 01 ...)
+    /// Seen from AURA Creator with USBPcap on 2026-12-21: keys go 16 a packet up to 168 LEDs (the last
+    /// packet carries 8), then the bar packet with 12 colours, then the closing packet.
+    /// </summary>
+    public const int KeyLeds = 167, ExtraLeds = 18, BarStart = KeyLeds + ExtraLeds, BarLeds = 12,
+        TotalLeds = BarStart + BarLeds, GridWidth = 21, KeyPacketLeds = 168;
 
     // The keyboard has two FF31 collections: COL04 takes report 0x5D (Aura), COL03 takes 0x5A (input).
     // A report sent to a collection with another id is refused, so each goes only where its id belongs.
@@ -98,23 +105,28 @@ public static class Aura
 
     /// <summary>
     /// One colour per LED (TotalLeds of them). Switches the keyboard to direct mode (5D BC), then
-    /// sends the keys 16 per packet: 5D BC 00 01 01 01 [start] [count] 00 R G B ..., then the
-    /// zones from LED 167 in a closing packet 5D BC 00 01 04 00 00 00 00 R G B ...
+    /// sends the keys 16 per packet: 5D BC 00 01 01 01 [start] [count] 00 R G B ..., the light bar
+    /// as 5D BC 02 01 00 00 00 00 00 R G B x12, then the closing packet 5D BC 00 01 04 00 00 00 00
+    /// R G B ... (logo first).
     /// The firmware does not keep it: it is gone after a power cycle, so it is sent again at sign-in.
     /// </summary>
     public static bool SetDirect(IReadOnlyList<Color> leds)
     {
         var reports = new List<byte[]>(Init()) { new byte[] { Id, 0xBC } };
         Color At(int i) => i < leds.Count ? leds[i] : Color.Black;
-        for (int start = 0; start < KeyLeds; start += 16)
+        for (int start = 0; start < KeyPacketLeds; start += 16)
         {
-            int n = Math.Min(16, KeyLeds - start);
+            int n = Math.Min(16, KeyPacketLeds - start);
             var m = new byte[64];
             m[0] = Id; m[1] = 0xBC; m[2] = 0x00; m[3] = 0x01; m[4] = 0x01; m[5] = 0x01;
             m[6] = (byte)start; m[7] = (byte)n; m[8] = 0x00;
-            for (int k = 0; k < n; k++) { var c = At(start + k); m[9 + k * 3] = c.R; m[10 + k * 3] = c.G; m[11 + k * 3] = c.B; }
+            for (int k = 0; k < n; k++) { var c = start + k < KeyLeds ? At(start + k) : Color.Black; m[9 + k * 3] = c.R; m[10 + k * 3] = c.G; m[11 + k * 3] = c.B; }
             reports.Add(m);
         }
+        var bar = new byte[64];
+        bar[0] = Id; bar[1] = 0xBC; bar[2] = 0x02; bar[3] = 0x01;
+        for (int k = 0; k < BarLeds; k++) { var c = At(BarStart + k); bar[9 + k * 3] = c.R; bar[10 + k * 3] = c.G; bar[11 + k * 3] = c.B; }
+        reports.Add(bar);
         var last = new byte[64];
         last[0] = Id; last[1] = 0xBC; last[2] = 0x00; last[3] = 0x01; last[4] = 0x04;
         for (int k = 0; k < ExtraLeds; k++) { var c = At(KeyLeds + k); last[9 + k * 3] = c.R; last[10 + k * 3] = c.G; last[11 + k * 3] = c.B; }

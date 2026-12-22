@@ -41,7 +41,7 @@ sealed class PerKeyForm : Form
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
 
-        var start = s.PerKeyColors is { Length: Aura.TotalLeds } saved ? saved.Select(Color.FromArgb).ToArray() : Enumerable.Repeat(Color.FromArgb(s.AuraColor1), Aura.TotalLeds).ToArray();
+        var start = s.PerKey() ?? Enumerable.Repeat(Color.FromArgb(s.AuraColor1), Aura.TotalLeds).ToArray();
         start.CopyTo(_leds, 0);
 
         _view = new KeyboardView(_map, _leds) { Dock = DockStyle.Fill };
@@ -60,7 +60,7 @@ sealed class PerKeyForm : Form
         }
         tools.Controls.Add(Btn("Fill all", (_, _) => { for (int i = 0; i < _leds.Length; i++) _leds[i] = _paint; Changed(); }));
         tools.Controls.Add(Btn("All off", (_, _) => { Array.Fill(_leds, Color.Black); Changed(); }));
-        tools.Controls.Add(Btn(_map.IsMapped ? "Map keys again" : (_map.LearnedUpTo >= 0 ? "Continue mapping keys" : "Map keys"), (_, _) => StartLearning()));
+        tools.Controls.Add(Btn(_map.IsMapped ? "Map keys again" : _map.LearnedUpTo >= Aura.BarStart - 1 ? "Map light bar" : (_map.LearnedUpTo >= 0 ? "Continue mapping keys" : "Map keys"), (_, _) => StartLearning()));
         SetPaint(_paint);
 
         // Mapping bar, shown while mapping.
@@ -176,7 +176,7 @@ sealed class PerKeyForm : Form
         _naming = false;
         _nameBox.Text = _map.Labels.TryGetValue(_learn, out var n) ? n : "";
         _view.Highlight = _learn;
-        string where = _learn < Aura.KeyLeds ? "Press the key that is lit white" : "This one is past the keys: look at the light bar, logo and lid, then name it";
+        string where = _learn < Aura.KeyLeds ? "Press the key that is lit white" : _learn >= Aura.BarStart ? "A light-bar segment is lit white: click \"Name it\" and say where it is (for example \"Top left\")" : "This one is past the keys: look at the logo and lid, then name it";
         _learnText.Text = $"LED {_learn} of {Aura.TotalLeds - 1}.  {where}.   Nothing lit? Click \"Nothing lit\".   Fn, ROG and other keys that don't type: click \"Name it\".";
         _dirty = true;
         ActiveControl = null;
@@ -325,8 +325,9 @@ sealed class KeyboardView : Control
     {
         int row, col;
         if (i < Aura.KeyLeds) { row = i / Aura.GridWidth; col = i % Aura.GridWidth; }
-        else { row = Aura.KeyLeds / Aura.GridWidth + 2; col = i - Aura.KeyLeds; }
-        int y = Pad + row * (Cell + Gap) + (i >= Aura.KeyLeds ? Theme.S(10) : 0);
+        else if (i < Aura.BarStart) { row = Aura.KeyLeds / Aura.GridWidth + 2; col = i - Aura.KeyLeds; }
+        else { row = Aura.KeyLeds / Aura.GridWidth + 3; col = i - Aura.BarStart; }
+        int y = Pad + row * (Cell + Gap) + (i >= Aura.KeyLeds ? Theme.S(10) : 0) + (i >= Aura.BarStart ? Theme.S(30) : 0);
         return new Rectangle(Pad + col * (Cell + Gap), y, Cell, Cell);
     }
 
@@ -343,7 +344,8 @@ sealed class KeyboardView : Control
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var zonesTop = RectOf(Aura.KeyLeds).Top;
-        TextRenderer.DrawText(g, "Logo and other zones. The light bar is dark while per-key colours are on: the firmware does not drive it in this mode (choose an effect to light it).", Theme.Body, new Point(Pad, zonesTop - Theme.S(24)), Theme.Dim);
+        TextRenderer.DrawText(g, "Logo", Theme.Body, new Point(Pad, zonesTop - Theme.S(24)), Theme.Dim);
+        TextRenderer.DrawText(g, "Light bar (12 segments; \"Map light bar\" names them)", Theme.Body, new Point(Pad, RectOf(Aura.BarStart).Top - Theme.S(24)), Theme.Dim);
         using var edge = new Pen(Theme.Edge);
         using var hi = new Pen(Color.White, Theme.S(3));
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
