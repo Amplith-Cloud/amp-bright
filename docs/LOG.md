@@ -131,9 +131,14 @@ Both use the same direct mode: each frame is 12 key packets plus 1 light-bar pac
 Armoury Crate's constant resending overrides anything else that writes to the keyboard, so it
 has to be off for ROG Control's lighting to stay. It is off on this laptop.
 
+## 2026-12-22: movement checked
+
+Rainbow sweep (left to right), Colour wave (white band), Breathe and Light bar chase (clockwise)
+were each run on the keyboard and work as described. Cloud and Swirl had already been confirmed
+the day before.
+
 ## Not yet checked
 
-- On the keyboard: Rainbow sweep, Colour wave, Breathe and Light bar chase.
 - Whether an effect works after leaving per-key mode.
 - The power-state bits for sleep and shutdown.
 - Performance mode 3 and the names of the Mini LED modes.
