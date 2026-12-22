@@ -296,7 +296,8 @@ sealed class PerKeyForm : Form
     [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
 }
 
-/// <summary>The LEDs drawn where they sit: keys on the 21-wide grid, the other zones in a row below.</summary>
+/// <summary>The LEDs drawn where they sit: keys on the 21-wide grid, the light bar around them as on
+/// the laptop (back at the top, front at the bottom), the logo and other zones in a row below.</summary>
 sealed class KeyboardView : Control
 {
     readonly KeyMap _map;
@@ -309,8 +310,9 @@ sealed class KeyboardView : Control
     static int Cell => Theme.S(50);
     static int Gap => Theme.S(5);
     static int Pad => Theme.S(12);
-    public int PreferredWidth => Pad * 2 + Aura.GridWidth * (Cell + Gap);
-    public int PreferredHeight => RectOf(Aura.TotalLeds - 1).Bottom + Pad;
+    const int Cols = Aura.GridWidth + 2; // keys plus a bar column each side
+    public int PreferredWidth => Pad * 2 + Cols * (Cell + Gap);
+    public int PreferredHeight => Enumerable.Range(0, Aura.TotalLeds).Where(Shown_).Max(i => RectOf(i).Bottom) + Pad;
 
     public KeyboardView(KeyMap map, Color[] leds)
     {
@@ -321,14 +323,39 @@ sealed class KeyboardView : Control
         Cursor = Cursors.Hand;
     }
 
+    /// <summary>Grid cells c0..c1, r0..r1 (inclusive) as one rectangle.</summary>
+    static Rectangle Cells(int c0, int r0, int c1, int r1, int dy = 0) =>
+        new(Pad + c0 * (Cell + Gap), Pad + r0 * (Cell + Gap) + dy, (c1 - c0 + 1) * (Cell + Gap) - Gap, (r1 - r0 + 1) * (Cell + Gap) - Gap);
+
+    /// <summary>The last key row that has an LED (row 7 of the grid is empty on the SCAR 18).</summary>
+    int LastKeyRow => Enumerable.Range(0, Aura.KeyLeds).Where(Shown_).Select(i => i / Aura.GridWidth).DefaultIfEmpty(7).Max();
+
     Rectangle RectOf(int i)
     {
-        int row, col;
-        if (i < Aura.KeyLeds) { row = i / Aura.GridWidth; col = i % Aura.GridWidth; }
-        else if (i < Aura.BarStart) { row = Aura.KeyLeds / Aura.GridWidth + 2; col = i - Aura.KeyLeds; }
-        else { row = Aura.KeyLeds / Aura.GridWidth + 3; col = i - Aura.BarStart; }
-        int y = Pad + row * (Cell + Gap) + (i >= Aura.KeyLeds ? Theme.S(10) : 0) + (i >= Aura.BarStart ? Theme.S(30) : 0);
-        return new Rectangle(Pad + col * (Cell + Gap), y, Cell, Cell);
+        int bottom = LastKeyRow + 2;              // the front edge of the bar, below the keys
+        if (i < Aura.KeyLeds) return Cells(i % Aura.GridWidth + 1, i / Aura.GridWidth + 1, i % Aura.GridWidth + 1, i / Aura.GridWidth + 1);
+        if (i >= Aura.BarStart)
+        {
+            int mid = bottom / 2, r = Cols - 1, half = Aura.GridWidth / 2;
+            // Segment order as mapped on a G835LXG, 2026-12-21: round the laptop from the right front side.
+            var (c0, r0, c1, r1) = (i - Aura.BarStart) switch
+            {
+                0 => (r, mid + 1, r, bottom - 1),        // Right Front Side
+                1 => (r, bottom, r, bottom),             // Right Front Corner
+                2 => (half + 2, bottom, r - 1, bottom),  // Right Front
+                3 => (1, bottom, half, bottom),          // Left Front
+                4 => (0, bottom, 0, bottom),             // Left Front Corner
+                5 => (0, mid + 1, 0, bottom - 1),        // Left Front Side
+                6 => (0, 1, 0, mid),                     // Left Back Side
+                7 => (0, 0, 0, 0),                       // Left Back Corner
+                8 => (1, 0, half, 0),                    // Left Back
+                9 => (half + 2, 0, r - 1, 0),            // Right Back
+                10 => (r, 0, r, 0),                      // Right Back Corner
+                _ => (r, 1, r, mid),                     // Right Back Side
+            };
+            return Cells(c0, r0, c1, r1);
+        }
+        return Cells(i - Aura.KeyLeds, bottom + 2, i - Aura.KeyLeds, bottom + 2, Theme.S(10)); // logo and other zones
     }
 
     bool Shown_(int i) => !_map.Absent.Contains(i);
@@ -344,8 +371,7 @@ sealed class KeyboardView : Control
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var zonesTop = RectOf(Aura.KeyLeds).Top;
-        TextRenderer.DrawText(g, "Logo", Theme.Body, new Point(Pad, zonesTop - Theme.S(24)), Theme.Dim);
-        TextRenderer.DrawText(g, "Light bar (12 segments; \"Map light bar\" names them)", Theme.Body, new Point(Pad, RectOf(Aura.BarStart).Top - Theme.S(24)), Theme.Dim);
+        TextRenderer.DrawText(g, "Logo and other zones.   The ring around the keys is the light bar: back edge at the top, front edge at the bottom.", Theme.Body, new Point(Pad, zonesTop - Theme.S(24)), Theme.Dim);
         using var edge = new Pen(Theme.Edge);
         using var hi = new Pen(Color.White, Theme.S(3));
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
