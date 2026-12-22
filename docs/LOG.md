@@ -137,8 +137,14 @@ Rainbow sweep (left to right), Colour wave (white band), Breathe and Light bar c
 were each run on the keyboard and work as described. Cloud and Swirl had already been confirmed
 the day before.
 
+## 2026-12-22: effects after per-key mode
+
+With the keyboard showing a per-key frame (Swirl, app stopped), a plain effect command
+(`B3` static green, then `B5`, `B4`) turned the keys and the light bar solid green, and the
+firmware's Breathing effect (red and blue) then ran as normal. Starting the app again put Swirl
+back. So the two modes switch cleanly in both directions, with no reset needed.
+
 ## Not yet checked
 
-- Whether an effect works after leaving per-key mode.
 - The power-state bits for sleep and shutdown.
 - Performance mode 3 and the names of the Mini LED modes.
