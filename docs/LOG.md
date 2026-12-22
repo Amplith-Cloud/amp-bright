@@ -1,0 +1,139 @@
+# ROG Control: work log
+
+Laptop: ROG Strix SCAR 18 (G835LXG), Windows 11, 24 logical processors.
+
+## 2026-12-19: first version
+
+- One window for performance mode, fans and temperatures, GPU mode and MUX, battery limit, refresh
+  rate, panel overdrive, Mini LED, boot sound, keyboard effects, brightness and power-state lights.
+- Each Aura report is sent only to the HID collection with its report id. Writing to COL03
+  (report `0x5A`) turned the keyboard dark. The app never writes there, and the
+  "Lights on (reset)" button brings the keyboard back.
+- Power-state bits: for the keyboard, boot is bit 0, awake 1, sleep 2 and shutdown 3. The light
+  bar's bits are one higher. The older layout put "awake" at bit 2, which turned the keys off.
+- Armoury Crate's services override the app's settings. `tools\Disable-ArmouryCrate.ps1` turns
+  them off and `tools\Restore-ArmouryCrate.ps1` turns them back on.
+
+## 2026-12-20: install and start-up
+
+- `install.ps1` publishes to `%LOCALAPPDATA%\Programs\RogControl`. It sets the HKCU Run entry
+  `RogControl.exe --tray`, which applies the saved settings at sign-in.
+- On this laptop, closing the lid does nothing and idle sleep is off, in every power plan.
+
+## 2026-12-21: per-key colours
+
+### Direct mode
+
+Device `0B05:19B6`, collection COL04 (`FF31:0079`), feature report `0x5D`, 64 bytes.
+
+| Packet | Bytes |
+|---|---|
+| Enter direct mode | `5D BC` |
+| Keys, 16 LEDs a packet | `5D BC 00 01 01 01 <start> <count> 00` + RGB... (168 key LEDs; the last packet has count 8) |
+| Light bar, 12 segments | `5D BC 02 01 00 00 00 00 00` + 12 RGB |
+| Closing packet (logo first) | `5D BC 00 01 04 00 00 00 00` + RGB |
+| Whole keyboard one colour | `5D BC 01 01 ...` |
+
+- Any effect command (`B3` or `B4`) leaves direct mode.
+- The firmware does not keep per-key colours. The app sends them again at sign-in and on wake.
+- The key packets came from OpenRGB's Aura Core laptop controller. Those alone left the light bar
+  dark, and changing the LED range or header bytes did not help. A USBPcap capture of AURA Creator
+  turned up the separate `5D BC 02` bar packet.
+
+### Key mapping
+
+- The editor lights one LED at a time. You press the matching key, or mark it "Nothing lit", or
+  give it a name.
+- A low-level keyboard hook catches each press and swallows it. Only the first key of a chord is
+  counted, because the Copilot key sends Win+Shift+F23.
+- The map is saved to `%APPDATA%\RogControl\keymap.json`: 114 keys and 12 bar segments.
+
+### LED numbering in the app
+
+| LEDs | What |
+|---|---|
+| 0-166 | keys on a 21-wide grid (row * 21 + col) |
+| 167 | logo |
+| 168-184 | sent in the closing packet; nothing lights on this model |
+| 185-196 | light bar |
+
+The bar segments, as offsets from 185:
+
+| Offset | Segment |
+|---|---|
+| 0 | Right Front Side |
+| 1 | Right Front Corner |
+| 2 | Right Front |
+| 3 | Left Front |
+| 4 | Left Front Corner |
+| 5 | Left Front Side |
+| 6 | Left Back Side |
+| 7 | Left Back Corner |
+| 8 | Left Back |
+| 9 | Right Back |
+| 10 | Right Back Corner |
+| 11 | Right Back Side |
+
+The editor draws the bar as a ring around the keys. Going clockwise from the back-left corner, the
+order is 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6.
+
+### Movement
+
+The animations run on top of your per-key colours. They are streamed at 30 frames a second over one
+open HID handle, from a background thread. They pause while the screen is locked or the laptop is
+asleep.
+
+| Movement | What it does |
+|---|---|
+| Cloud | four sine waves added together, mapped to the full colour wheel, with slow drift |
+| Swirl | colour follows the angle around the keyboard's centre, with a twist that grows outward over time |
+| Rainbow sweep | rainbow moving left/right, back/front, or around |
+| Colour wave | a soft band of one colour passing over your layout |
+| Breathe | your layout fading between 8% and 100% |
+| Light bar chase | a trail four segments long running round the bar; keys keep your colours |
+
+## 2026-12-21: ROG Control compared with Armoury Crate
+
+What was measured:
+
+- CPU from Windows performance counters, averaged over 60 s (30 samples of 2 s), as a percentage
+  of the whole machine.
+- Frame rate from a USBPcap capture of the keyboard over the same 60 s.
+
+| | Armoury Crate, idle | AURA Creator, moving layer | ROG Control, Swirl |
+|---|---|---|---|
+| CPU, % of whole machine | 0.50 | 0.59 | 0.18 |
+| CPU with nothing moving | 0.50 | 0.50 | 0 (one frame, then idle) |
+| Frames sent to the keyboard | about 1 a second, even for a static layer | 15.6 a second (63 ms median gap, 58-82 ms) | 30 a second |
+| Processes / memory | 23 processes, about 1 GB | adds AuraEditor, 245 MB | 1 process, 61 MB |
+
+Armoury Crate's CPU by process:
+
+| Process | Idle (AURA Creator closed) | Moving layer |
+|---|---|---|
+| LightingService | 0.445 | 0.454 |
+| AuraEditor (AURA Creator) | not running | 0.071 |
+| ArmouryCrate | 0.000 | 0.035 |
+| Aura Wallpaper Service | 0.018 | 0.018 |
+| ArmouryCrate.UserSessionHelper | 0.013 | 0.011 |
+| ArmouryCrate.Service | 0.012 | 0.003 |
+| ROG Live Service | 0.008 | below 0.001 |
+
+### How each one drives the keyboard
+
+Both use the same direct mode: each frame is 12 key packets plus 1 light-bar packet.
+
+- **Armoury Crate:** AURA Creator only edits the design. LightingService, a background service that
+  is always on, works out every frame and sends it. It keeps resending even when nothing moves.
+- **ROG Control:** the app works out and sends each frame itself, at twice the rate, for about a
+  third of the CPU. A static layout is sent once.
+
+Armoury Crate's constant resending overrides anything else that writes to the keyboard, so it
+has to be off for ROG Control's lighting to stay. It is off on this laptop.
+
+## Not yet checked
+
+- On the keyboard: Rainbow sweep, Colour wave, Breathe and Light bar chase.
+- Whether an effect works after leaving per-key mode.
+- The power-state bits for sleep and shutdown.
+- Performance mode 3 and the names of the Mini LED modes.
