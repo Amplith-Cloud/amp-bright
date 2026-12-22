@@ -11,6 +11,7 @@ namespace RogControl;
 sealed class PerKeyForm : Form
 {
     readonly Settings _s;
+    readonly Animator _anim;
     readonly KeyMap _map = KeyMap.Load();
     readonly Color[] _leds = new Color[Aura.TotalLeds];
     readonly KeyboardView _view;
@@ -32,9 +33,9 @@ sealed class PerKeyForm : Form
     IntPtr _hook;
     LowLevelKeyboardProc? _hookProc;
 
-    public PerKeyForm(Settings s, Icon icon)
+    public PerKeyForm(Settings s, Animator anim, Icon icon)
     {
-        _s = s;
+        _s = s; _anim = anim;
         this.Text = "ROG Control: per-key colours";
         Icon = icon;
         BackColor = Back; ForeColor = Theme.Text; Font = Body;
@@ -63,6 +64,41 @@ sealed class PerKeyForm : Form
         tools.Controls.Add(Btn(_map.IsMapped ? "Map keys again" : _map.LearnedUpTo >= Aura.BarStart - 1 ? "Map light bar" : (_map.LearnedUpTo >= 0 ? "Continue mapping keys" : "Map keys"), (_, _) => StartLearning()));
         SetPaint(_paint);
 
+        // Movement: an animation over the painted colours, streamed while the app runs.
+        var animBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Card, Padding = new Padding(10, 0, 10, 8), WrapContents = true };
+        var kind = Combo(Enum.GetValues<AnimKind>().Select(k => (object)new Choice<AnimKind>(k, MainForm.AnimName(k))), 300);
+        kind.SelectedIndex = Array.IndexOf(Enum.GetValues<AnimKind>(), s.Animation);
+        var speed = new TrackBar { Minimum = 1, Maximum = 10, Value = Math.Clamp(s.AnimSpeed, 1, 10), Width = S(160), TickStyle = TickStyle.None, AutoSize = false, Height = S(30), Margin = new Padding(0, 4, 6, 0) };
+        var dir = Combo(Enum.GetValues<AnimDirection>().Select(d => (object)new Choice<AnimDirection>(d, DirName(d))), 150);
+        dir.SelectedIndex = Array.IndexOf(Enum.GetValues<AnimDirection>(), s.AnimDirection);
+        Button animColour = null!;
+        animColour = Btn("Wave / chase colour", (_, _) =>
+        {
+            using var d = new ColorDialog { FullOpen = true, Color = Color.FromArgb(_s.AnimColor) };
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            _s.AnimColor = d.Color.ToArgb(); _s.Save();
+            animColour.BackColor = d.Color; animColour.ForeColor = Contrast(d.Color);
+        });
+        animColour.BackColor = Color.FromArgb(s.AnimColor); animColour.ForeColor = Contrast(animColour.BackColor);
+        void Moved()
+        {
+            _s.Animation = ((Choice<AnimKind>)kind.SelectedItem!).Value;
+            _s.AnimSpeed = speed.Value;
+            _s.AnimDirection = ((Choice<AnimDirection>)dir.SelectedItem!).Value;
+            _s.Save();
+            Changed();
+        }
+        kind.SelectedIndexChanged += (_, _) => Moved();
+        dir.SelectedIndexChanged += (_, _) => Moved();
+        speed.ValueChanged += (_, _) => Moved();
+        animBar.Controls.Add(Lbl("Movement", font: Title));
+        animBar.Controls.Add(kind);
+        animBar.Controls.Add(Lbl("Speed", dim: true));
+        animBar.Controls.Add(speed);
+        animBar.Controls.Add(Lbl("Direction", dim: true));
+        animBar.Controls.Add(dir);
+        animBar.Controls.Add(animColour);
+
         // Mapping bar, shown while mapping.
         var lrow = Row(
             Btn("Nothing lit", (_, _) => LearnAbsent()),
@@ -87,11 +123,12 @@ sealed class PerKeyForm : Form
 
         Controls.Add(_view);
         Controls.Add(_learnBar);
+        Controls.Add(animBar);
         Controls.Add(tools);
         Controls.Add(helpBar);
         Controls.Add(foot);
 
-        ClientSize = new Size(_view.PreferredWidth + S(20), _view.PreferredHeight + S(170));
+        ClientSize = new Size(_view.PreferredWidth + S(20), _view.PreferredHeight + S(215));
         MinimumSize = new Size(S(700), S(420));
 
         _send.Tick += (_, _) => Flush();
@@ -128,7 +165,8 @@ sealed class PerKeyForm : Form
         }
         else
         {
-            ok = Aura.SetDirect(_leds);
+            if (_s.Animation == AnimKind.None) { _anim.Stop(); ok = Aura.SetDirect(_leds); }
+            else { _anim.SetBase(_leds); _anim.Layout(_map); _anim.Paused = false; _anim.Start(); ok = true; }
             if (ok)
             {
                 _s.PerKeyActive = true;
@@ -140,6 +178,15 @@ sealed class PerKeyForm : Form
         if (!ok) { _status.ForeColor = Accent; _status.Text = $"{DateTime.Now:HH:mm:ss}  the keyboard did not accept the colours"; }
         else if (_status.ForeColor == Accent) { _status.ForeColor = Dim; _status.Text = ""; }
     }
+
+    static string DirName(AnimDirection d) => d switch
+    {
+        AnimDirection.LeftToRight => "Left to right", AnimDirection.RightToLeft => "Right to left",
+        AnimDirection.BackToFront => "Back to front", AnimDirection.FrontToBack => "Front to back",
+        AnimDirection.Clockwise => "Clockwise", _ => "Anticlockwise",
+    };
+
+    sealed record Choice<T>(T Value, string Name) { public override string ToString() => Name; }
 
     internal static Color Contrast(Color c) => c.R * 0.3 + c.G * 0.59 + c.B * 0.11 > 140 ? Color.Black : Color.White;
 
@@ -153,6 +200,7 @@ sealed class PerKeyForm : Form
             _map.LearnedUpTo = -1;
         }
         _learn = Math.Max(0, _map.LearnedUpTo + 1);
+        _anim.Paused = true; Thread.Sleep(80); // let a frame in flight finish before the mapper lights one LED
         _learnBar.Visible = true;
         InstallHook();
         ShowStep();
@@ -310,10 +358,9 @@ sealed class KeyboardView : Control
     static int Cell => Theme.S(50);
     static int Gap => Theme.S(5);
     static int Pad => Theme.S(12);
-    const int Cols = Aura.GridWidth + 2; // keys plus a bar column each side
+    const int Cols = LedLayout.Cols;
     public int PreferredWidth => Pad * 2 + Cols * (Cell + Gap);
     public int PreferredHeight => Enumerable.Range(0, Aura.TotalLeds).Where(Shown_).Max(i => RectOf(i).Bottom) + Pad;
-
     public KeyboardView(KeyMap map, Color[] leds)
     {
         _map = map; _leds = leds;
@@ -323,41 +370,12 @@ sealed class KeyboardView : Control
         Cursor = Cursors.Hand;
     }
 
-    /// <summary>Grid cells c0..c1, r0..r1 (inclusive) as one rectangle.</summary>
-    static Rectangle Cells(int c0, int r0, int c1, int r1, int dy = 0) =>
-        new(Pad + c0 * (Cell + Gap), Pad + r0 * (Cell + Gap) + dy, (c1 - c0 + 1) * (Cell + Gap) - Gap, (r1 - r0 + 1) * (Cell + Gap) - Gap);
-
-    /// <summary>The last key row that has an LED (row 7 of the grid is empty on the SCAR 18).</summary>
-    int LastKeyRow => Enumerable.Range(0, Aura.KeyLeds).Where(Shown_).Select(i => i / Aura.GridWidth).DefaultIfEmpty(7).Max();
-
     Rectangle RectOf(int i)
     {
-        int bottom = LastKeyRow + 2;              // the front edge of the bar, below the keys
-        if (i < Aura.KeyLeds) return Cells(i % Aura.GridWidth + 1, i / Aura.GridWidth + 1, i % Aura.GridWidth + 1, i / Aura.GridWidth + 1);
-        if (i >= Aura.BarStart)
-        {
-            int mid = bottom / 2, r = Cols - 1, half = Aura.GridWidth / 2;
-            // Segment order as mapped on a G835LXG, 2026-12-21: round the laptop from the right front side.
-            var (c0, r0, c1, r1) = (i - Aura.BarStart) switch
-            {
-                0 => (r, mid + 1, r, bottom - 1),        // Right Front Side
-                1 => (r, bottom, r, bottom),             // Right Front Corner
-                2 => (half + 2, bottom, r - 1, bottom),  // Right Front
-                3 => (1, bottom, half, bottom),          // Left Front
-                4 => (0, bottom, 0, bottom),             // Left Front Corner
-                5 => (0, mid + 1, 0, bottom - 1),        // Left Front Side
-                6 => (0, 1, 0, mid),                     // Left Back Side
-                7 => (0, 0, 0, 0),                       // Left Back Corner
-                8 => (1, 0, half, 0),                    // Left Back
-                9 => (half + 2, 0, r - 1, 0),            // Right Back
-                10 => (r, 0, r, 0),                      // Right Back Corner
-                _ => (r, 1, r, mid),                     // Right Back Side
-            };
-            return Cells(c0, r0, c1, r1);
-        }
-        return Cells(i - Aura.KeyLeds, bottom + 2, i - Aura.KeyLeds, bottom + 2, Theme.S(10)); // logo and other zones
+        var (c0, r0, c1, r1) = LedLayout.Cells(i, LedLayout.Bottom(_map));
+        int dy = i >= Aura.KeyLeds && i < Aura.BarStart ? Theme.S(10) : 0;
+        return new(Pad + c0 * (Cell + Gap), Pad + r0 * (Cell + Gap) + dy, (c1 - c0 + 1) * (Cell + Gap) - Gap, (r1 - r0 + 1) * (Cell + Gap) - Gap);
     }
-
     bool Shown_(int i) => !_map.Absent.Contains(i);
 
     int HitTest(Point p)

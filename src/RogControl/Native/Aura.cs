@@ -110,9 +110,13 @@ public static class Aura
     /// R G B ... (logo first).
     /// The firmware does not keep it: it is gone after a power cycle, so it is sent again at sign-in.
     /// </summary>
-    public static bool SetDirect(IReadOnlyList<Color> leds)
+    public static bool SetDirect(IReadOnlyList<Color> leds) =>
+        Send(Init().Append(new byte[] { Id, 0xBC }).Concat(DirectFrame(leds)));
+
+    /// <summary>The reports for one per-key frame (keys, light bar, closing packet), no mode switch.</summary>
+    static List<byte[]> DirectFrame(IReadOnlyList<Color> leds)
     {
-        var reports = new List<byte[]>(Init()) { new byte[] { Id, 0xBC } };
+        var reports = new List<byte[]>(13);
         Color At(int i) => i < leds.Count ? leds[i] : Color.Black;
         for (int start = 0; start < KeyPacketLeds; start += 16)
         {
@@ -131,7 +135,32 @@ public static class Aura
         last[0] = Id; last[1] = 0xBC; last[2] = 0x00; last[3] = 0x01; last[4] = 0x04;
         for (int k = 0; k < ExtraLeds; k++) { var c = At(KeyLeds + k); last[9 + k * 3] = c.R; last[10 + k * 3] = c.G; last[11 + k * 3] = c.B; }
         reports.Add(last);
-        return Send(reports);
+        return reports;
+    }
+
+    /// <summary>
+    /// Per-key frames many times a second (animation): the collection stays open and the mode switch
+    /// is sent once. If a write fails (device gone, sleep), the next frame reopens it.
+    /// </summary>
+    public sealed class DirectStream : IDisposable
+    {
+        Hid.Writer? _w;
+
+        public bool Frame(IReadOnlyList<Color> leds)
+        {
+            if (_w == null)
+            {
+                var d = Devices().FirstOrDefault();
+                if (d == null || (_w = Hid.Writer.Open(d)) == null) return false;
+                foreach (var r in Init().Append(new byte[] { Id, 0xBC })) _w.Send(r);
+            }
+            bool ok = true;
+            foreach (var r in DirectFrame(leds)) ok &= _w.Send(r);
+            if (!ok) { _w.Dispose(); _w = null; }
+            return ok;
+        }
+
+        public void Dispose() { _w?.Dispose(); _w = null; }
     }
 
     /// <summary>

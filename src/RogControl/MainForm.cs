@@ -45,6 +45,7 @@ public sealed class MainForm : Form
 
     public MainForm(bool startInTray)
     {
+        _anim = new Animator(_s);
         Text = "ROG Control — Strix SCAR 18";
         BackColor = Back; ForeColor = Theme.Text; Font = Body;
         var wa = Screen.PrimaryScreen!.WorkingArea; // sizes scale with the display, capped to the screen
@@ -145,7 +146,17 @@ public sealed class MainForm : Form
         _tray.ContextMenuStrip.Items.Add("Open", null, (_, _) => ShowFromTray());
         _tray.ContextMenuStrip.Items.Add("Quit", null, (_, _) => { _quit = true; Close(); });
 
-        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(ApplySavedLighting); };
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
+        {
+            if (e.Mode == Microsoft.Win32.PowerModes.Suspend) _anim.Paused = true;
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(() => { _anim.Paused = false; ApplySavedLighting(); });
+        };
+        // Animation holds still while the screen is locked: nobody is looking, and it saves power.
+        Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) =>
+        {
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _anim.Paused = true;
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) _anim.Paused = false;
+        };
         _tick.Tick += (_, _) => Poll();
         LoadState();
         if (startInTray) { ApplySaved(); WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
@@ -155,6 +166,7 @@ public sealed class MainForm : Form
 
     bool _loading, _quit;
     PerKeyForm? _perKey;
+    readonly Animator _anim;
     readonly Label _perKeyNow = Lbl("", dim: true);
 
     protected override void OnResize(EventArgs e)
@@ -167,6 +179,7 @@ public sealed class MainForm : Form
     {
         if (!_quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; } // close = tray
         _tray.Visible = false;
+        _anim.Stop();
         base.OnFormClosing(e);
     }
 
@@ -231,23 +244,35 @@ public sealed class MainForm : Form
     /// <summary>Lighting only: at sign-in and after the laptop wakes (per-key colours are not kept by the firmware).</summary>
     void ApplySavedLighting()
     {
+        _anim.Stop(); // restarted below if it is wanted: a fresh stream switches the keyboard to per-key again
         if (!_s.PerKeyActive && _s.AuraMode is { } m) Aura.SetEffect(m, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), _s.AuraSpeed);
         if (_s.AuraBrightness is { } b) Aura.SetBrightness(b);
         if (_s.AuraPower is { } p) Aura.SetPower(p);
-        if (_s.PerKeyActive && _s.PerKey() is { } pk) Aura.SetDirect(pk);
+        if (_s.PerKeyActive && _s.PerKey() is { } pk)
+        {
+            if (_s.Animation == AnimKind.None) Aura.SetDirect(pk);
+            else { _anim.SetBase(pk); _anim.Start(); }
+        }
     }
 
     void OpenPerKey()
     {
         if (_perKey is { IsDisposed: false }) { _perKey.Activate(); return; }
-        _perKey = new PerKeyForm(_s, Icon!);
+        _perKey = new PerKeyForm(_s, _anim, Icon!);
         _perKey.FormClosed += (_, _) => RefreshPerKeyNow();
         _perKey.Applied += RefreshPerKeyNow;
         _perKey.Show(this);
         RefreshPerKeyNow();
     }
 
-    void RefreshPerKeyNow() => _perKeyNow.Text = _s.PerKeyActive ? "on: the keyboard shows your per-key colours" : "off: the keyboard shows the effect above";
+    void RefreshPerKeyNow() => _perKeyNow.Text = !_s.PerKeyActive ? "off: the keyboard shows the effect above" : _s.Animation == AnimKind.None ? "on: the keyboard shows your per-key colours" : $"on, moving: {AnimName(_s.Animation)}";
+
+    internal static string AnimName(AnimKind k) => k switch
+    {
+        AnimKind.None => "No movement", AnimKind.Cloud => "Cloud (colours drifting and blending)", AnimKind.Swirl => "Swirl (colours turning like water)",
+        AnimKind.RainbowSweep => "Rainbow sweep", AnimKind.ColourWave => "Colour wave over my colours", AnimKind.Breathe => "Breathe my colours",
+        AnimKind.BarChase => "Light bar chase", _ => k.ToString(),
+    };
 
     void Poll()
     {
@@ -360,6 +385,7 @@ public sealed class MainForm : Form
     void ApplyEffect()
     {
         var mode = (AuraMode)_mode.SelectedItem!; var speed = (AuraSpeed)_speed.SelectedItem!;
+        _anim.Stop();
         bool ok = Aura.SetEffect(mode, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), speed);
         if (ok) { _s.AuraMode = mode; _s.AuraSpeed = speed; _s.PerKeyActive = false; _s.Save(); RefreshPerKeyNow(); }
         Report(ok, $"Lighting {mode}");
@@ -368,6 +394,7 @@ public sealed class MainForm : Form
     void LightsOn()
     {
         var mode = (AuraMode)_mode.SelectedItem!; var speed = (AuraSpeed)_speed.SelectedItem!;
+        _anim.Stop();
         bool ok = Aura.LightsOn(mode, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), speed);
         if (ok)
         {

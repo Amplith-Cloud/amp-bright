@@ -67,6 +67,31 @@ public static class Hid
         return HidD_SetFeature(h, buf, buf.Length);
     }
 
+    /// <summary>A collection held open for many reports in a row (animation): no open per report.</summary>
+    public sealed class Writer : IDisposable
+    {
+        readonly Device _d;
+        readonly SafeFileHandle _h;
+        readonly byte[] _buf;
+        Writer(Device d, SafeFileHandle h) { _d = d; _h = h; _buf = new byte[d.FeatureLength]; }
+
+        public static Writer? Open(Device d)
+        {
+            var h = CreateFile(d.Path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (h.IsInvalid) { h.Dispose(); return null; }
+            return new Writer(d, h);
+        }
+
+        public bool Send(byte[] report)
+        {
+            Array.Clear(_buf);
+            Array.Copy(report, _buf, Math.Min(report.Length, _buf.Length));
+            return HidD_SetFeature(_h, _buf, _buf.Length);
+        }
+
+        public void Dispose() => _h.Dispose();
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     struct SP_DEVICE_INTERFACE_DATA { public int cbSize; public Guid InterfaceClassGuid; public int Flags; public IntPtr Reserved; }
 

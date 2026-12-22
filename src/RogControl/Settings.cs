@@ -18,6 +18,13 @@ public sealed class Settings
     public bool PerKeyActive { get; set; }
     /// <summary>ARGB per LED, Aura.TotalLeds long.</summary>
     public int[]? PerKeyColors { get; set; }
+    /// <summary>Movement over the per-key colours (runs while the app runs).</summary>
+    public AnimKind Animation { get; set; } = AnimKind.None;
+    /// <summary>1 slow .. 10 fast.</summary>
+    public int AnimSpeed { get; set; } = 5;
+    public AnimDirection AnimDirection { get; set; } = AnimDirection.LeftToRight;
+    /// <summary>The colour of the wave band and the bar chase.</summary>
+    public int AnimColor { get; set; } = unchecked((int)0xFFFFFFFF);
 
     /// <summary>The saved per-key colours padded to the current LED count (older saves are shorter:
     /// the light bar came later), or null when none are saved.</summary>
