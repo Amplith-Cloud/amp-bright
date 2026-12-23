@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Text;
 
-namespace RogControl.Native;
+namespace AmplithianControl.Native;
 
 public enum AuraMode : byte
 {

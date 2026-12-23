@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using Microsoft.Win32;
-using RogControl.Native;
-using static RogControl.Theme;
+using AmplithianControl.Native;
+using static AmplithianControl.Theme;
 using Timer = System.Windows.Forms.Timer;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>Every laptop setting on one screen.</summary>
 public sealed class MainForm : Form
@@ -50,7 +50,7 @@ public sealed class MainForm : Form
     public MainForm(bool startInTray)
     {
         _anim = new Animator(_s);
-        Text = "ROG Control — Strix SCAR 18";
+        Text = "Amplithian Control — Strix SCAR 18";
         Dress(this);
         AutoScaleMode = AutoScaleMode.None;
         var wa = Screen.PrimaryScreen!.WorkingArea; // sizes scale with the display, capped to the screen
@@ -152,7 +152,7 @@ public sealed class MainForm : Form
         acC.Controls.Add(_ac);
         acC.Controls.Add(Btn("Restore Armoury Crate…", (_, _) => RestoreArmouryCrate()));
         var about = CardIn(sysP, "About", 0, 2, colSpan: 2);
-        about.Controls.Add(Lbl($"ROG Control {Application.ProductVersion.Split('+')[0]}  ·  not made or endorsed by ASUS  ·  GPL-3.0", dim: true));
+        about.Controls.Add(Lbl($"Amplithian Control {Application.ProductVersion.Split('+')[0]}  ·  not made or endorsed by ASUS  ·  GPL-3.0", dim: true));
         about.Controls.Add(Row(Btn("Open log folder", (_, _) => OpenLogFolder()), Btn("Settings folder", (_, _) => OpenSettingsFolder())));
 
         // ---- Frame: status strip on top, sidebar on the left, the page, a status line at the bottom.
@@ -181,7 +181,7 @@ public sealed class MainForm : Form
         Controls.Add(strip);
         ShowPage(_nav.ContainsKey(_s.Page ?? "") ? _s.Page! : "lighting");
 
-        _tray.Icon = Icon; _tray.Text = "ROG Control"; _tray.Visible = true;
+        _tray.Icon = Icon; _tray.Text = "Amplithian Control"; _tray.Visible = true;
         _tray.DoubleClick += (_, _) => ShowFromTray();
         _tray.ContextMenuStrip = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors()), BackColor = Theme.Card, ForeColor = Theme.Text, Font = Body };
         foreach (var (name, v) in new[] { ("Silent", 2), ("Balanced", 0), ("Turbo", 1) })
@@ -251,8 +251,8 @@ public sealed class MainForm : Form
         using var red = new SolidBrush(Accent);
         g.FillPolygon(red, new PointF[] { new(x, y + S(30)), new(x + S(13), y + S(8)), new(x + S(22), y + S(8)), new(x + S(9), y + S(30)) });
         g.FillPolygon(red, new PointF[] { new(x + S(13), y + S(30)), new(x + S(17), y + S(24)), new(x + S(25), y + S(24)), new(x + S(21), y + S(30)) });
-        TextRenderer.DrawText(g, "ROG CONTROL", Theme.Title, new Point(x + S(34), y + S(2)), Theme.Text, TextFormatFlags.NoPrefix);
-        TextRenderer.DrawText(g, "STRIX SCAR 18", Caps, new Point(x + S(35), y + S(24)), Dim, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, "AMPLITHIAN", Theme.Title, new Point(x + S(34), y + S(2)), Theme.Text, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, "CONTROL  ·  SCAR 18", Caps, new Point(x + S(35), y + S(24)), Dim, TextFormatFlags.NoPrefix);
     }
 
     static void PaintStrip(Graphics g, Control strip)
@@ -262,8 +262,8 @@ public sealed class MainForm : Form
         g.FillRectangle(line, 0, y, strip.Width, S(2));
     }
 
-    static void OpenLogFolder() => Process.Start("explorer.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RogControl"));
-    static void OpenSettingsFolder() => Process.Start("explorer.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RogControl"));
+    static void OpenLogFolder() => Process.Start("explorer.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AmplithianControl"));
+    static void OpenSettingsFolder() => Process.Start("explorer.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AmplithianControl"));
 
     bool _loading, _quit;
     PerKeyForm? _perKey;
@@ -355,7 +355,7 @@ public sealed class MainForm : Form
         var zones = new[] { p.Keyboard, p.Lightbar, p.Logo, p.Rear };
         for (int z = 0; z < 4; z++) for (int c = 0; c < 4; c++) _power[z, c].Checked = zones[z][c];
 
-        _autostart.Checked = Registry.GetValue(RunKey, "RogControl", null) != null;
+        _autostart.Checked = Registry.GetValue(RunKey, "AmplithianControl", null) != null;
         RefreshPerKeyNow();
         RefreshAc();
         if (Aura.Devices().Count == 0) Report(false, "Aura keyboard controller (0B05:19B6, FF31) not found");
@@ -594,8 +594,8 @@ public sealed class MainForm : Form
     void SetAutostart(bool on)
     {
         using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true)!;
-        if (on) k.SetValue("RogControl", $"\"{Environment.ProcessPath}\" --tray");
-        else k.DeleteValue("RogControl", throwOnMissingValue: false);
+        if (on) k.SetValue("AmplithianControl", $"\"{Environment.ProcessPath}\" --tray");
+        else k.DeleteValue("AmplithianControl", throwOnMissingValue: false);
         Report(true, on ? "Starts with Windows" : "No longer starts with Windows");
     }
 

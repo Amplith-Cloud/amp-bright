@@ -7,10 +7,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>RogControl</AssemblyName>
-    <RootNamespace>RogControl</RootNamespace>
-    <Product>ROG Control</Product>
-    <Version>0.1.0</Version>
+    <AssemblyName>AmplithianControl</AssemblyName>
+    <RootNamespace>AmplithianControl</RootNamespace>
+    <Product>Amplithian Control</Product>
+    <Version>0.2.0</Version>
+    <Company>Amplithian AI (Applied Intelligence) Studios LLC</Company>
+    <Copyright>Copyright (C) 2026 Amplithian AI (Applied Intelligence) Studios LLC. GPL-3.0-or-later.</Copyright>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
@@ -20,7 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\..\tools\*.ps1" Link="tools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\tools\*-ArmouryCrate.ps1" Link="tools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace RogControl.Native;
+namespace AmplithianControl.Native;
 
 /// <summary>
 /// The ASUS System Control Interface (ATKACPI driver, ACPI\ASUS2018), reached through \\.\ATKACPI.

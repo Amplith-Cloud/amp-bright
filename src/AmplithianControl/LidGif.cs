@@ -1,8 +1,8 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using static RogControl.LidGeometry;
+using static AmplithianControl.LidGeometry;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// The GIFs AniMe Studio wrote next to each project, for Armoury Crate and other tools:

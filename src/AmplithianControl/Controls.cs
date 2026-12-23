@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
-using static RogControl.Theme;
+using static AmplithianControl.Theme;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>Flat button with two corners cut: fill is BackColor, outline is FlatAppearance.BorderColor.</summary>
 public sealed class GameButton : Button

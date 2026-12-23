@@ -1,23 +1,75 @@
-# ROG Control
+# Amplithian Control
 
-One screen for every setting on the ROG Strix SCAR 18 (G835LXG), in place of Armoury Crate.
-Native Windows (C#, WinForms, .NET 10). Runs as a normal user; no service, no driver.
+One program for every setting on the ASUS ROG Strix SCAR 18 (G835LXG), in place of Armoury Crate:
+performance and fans, GPU mode, display, battery, keyboard and light-bar lighting with per-key colours
+and movement, and an editor that draws and plays animations on the AniMe Vision lid.
+
+One install, one window, one process. Native Windows (C#, WinForms, .NET 10). Runs as a normal
+user: no service, no driver, no admin rights.
+
+![Lighting page](docs/screenshots/lighting.png)
+
+## Install
+
+1. Download `AmplithianControl-<version>-win-x64.zip` from [Releases](../../releases) and unzip it.
+2. Right-click `Install.ps1`, **Run with PowerShell** (or `powershell -ExecutionPolicy Bypass -File Install.ps1`).
+
+It copies the app to `%LOCALAPPDATA%\Programs\AmplithianControl`, starts it, and starts it with
+Windows in the tray. Nothing else is needed: the exe carries its own .NET. `Install.ps1 -NoStartup`
+skips the start-up entry; `Install.ps1 -Uninstall` removes the app (settings stay in
+`%APPDATA%\AmplithianControl`). Closing the window sends it to the tray; Quit is in the tray menu.
+
+Armoury Crate's services override the laptop settings this app makes, so stop them: run
+`tools\Disable-ArmouryCrate.ps1` as administrator. It saves their prior state, and
+`tools\Restore-ArmouryCrate.ps1` (or the button on the System page) puts them back.
+
+## Screens
+
+| | |
+|---|---|
+| ![Performance](docs/screenshots/performance.png) | ![Graphics](docs/screenshots/graphics.png) |
+| ![AniMe Vision](docs/screenshots/anime-vision.png) | ![Per-key colours](docs/screenshots/per-key.png) |
+
+## AniMe Vision
+
+The lid's LED panel, drawn and played from the app; Armoury Crate's GIF player is not needed.
+
+- **Draw:** pen, eraser, line, box and fill, 4 brightness levels, brush sizes, nudge, invert, undo.
+  A lid view (LEDs where they sit) and a slash view (the band straightened).
+- **Frames:** a timeline with add, duplicate, reorder and delete; preview at any frame rate.
+- **Create:** scrolling text and effects.
+- **Import:** pictures, GIFs and video (through Windows Media Foundation), fitted to the band.
+- **Play on lid:** streams the animation to the lid; "Play at start-up" plays it at every sign-in.
+- **Library:** projects are kept in `%APPDATA%\AmplithianControl\lid-library`; GIF export is still
+  there for sharing.
+
+How the lid is driven (captured from Armoury Crate with USBPcap, then confirmed on the lid):
+
+| | |
+|---|---|
+| Device | USB `0B05:193B`, HID collection 2 (usage page `FF31`), feature report `0x5E`, 640 bytes |
+| Start | `5E "ASUS Tech.Inc."`, `5E C4 01 80`, `5E C3 01`, `5E C0 04 03` |
+| One frame | `5E C0 02 01 00 73 02` + bytes 0-626, `5E C0 02 74 02 73 02` + bytes 627-1253, `5E C0 03` |
+| Pixels | 810 LEDs, one brightness byte each (0-255), at bytes 1-810 |
+| Order | 34 rows from the top corner, left to right; rows of 2, 4, ... 30 LEDs, then 30 each |
+
+The editor began as AniMe Studio (MIT); see "Licence".
 
 ## Performance compared with Armoury Crate
 
 Measured on a ROG Strix SCAR 18 (G835LXG) with 24 logical processors, on 2026-12-21.
 
-| | Armoury Crate + AURA Creator | ROG Control |
+| | Armoury Crate + AURA Creator | Amplithian Control |
 |---|---|---|
 | CPU with an animated lighting layer | **0.59%** of the whole CPU | **0.18%** (Swirl) |
 | CPU with nothing animating | **0.50%**: its lighting service runs all the time | **0%**: sends one frame, then does nothing |
 | Animation frame rate on the keyboard | 15.6 fps (63 ms between frames) | 30 fps |
 | Frames sent when the lighting is static | about 1 a second, without end | 1, once |
 | Processes | 23 | 1 |
-| Memory | about 1 GB | 61 MB |
+| Memory | about 1 GB | 61 MB (built for an installed .NET); the self-contained release build: 145 MB working set, 70 MB private |
 | Background services | 11, plus 5 scheduled tasks | none |
 
-So ROG Control animates at twice the frame rate for about a third of the CPU, and costs nothing
+So Amplithian Control animates at twice the frame rate for about a third of the CPU, and costs nothing
 when the lights aren't moving.
 
 Where Armoury Crate's CPU goes:
@@ -37,7 +89,7 @@ packet. The difference is where the work happens:
 
 - **Armoury Crate:** AURA Creator only edits the design. LightingService, a background service,
   works out every frame and resends it about once a second even when nothing changes.
-- **ROG Control:** the app works out each frame itself and sends nothing while the lighting is
+- **Amplithian Control:** the app works out each frame itself and sends nothing while the lighting is
   static.
 
 Because LightingService keeps resending, it also overwrites any other program's lighting.
@@ -63,39 +115,40 @@ Details are in [docs/LOG.md](docs/LOG.md).
 | Panel overdrive, Mini LED, boot sound | ATKACPI `0x00050019`, `0x0005002E`, `0x00130022` | Mini LED modes not yet named |
 | Keyboard effect, colours, speed, brightness | Aura HID `0B05:19B6`, usage page `FF31`, report `0x5D` | works (confirmed on a G835LXG) |
 | Lights per power state (boot, awake, sleep, shutdown) | Aura `0x5D 0xBD` | awake bits confirmed: keys 0x08, light bar 0x04 (2026-12-22). Windows sleep (Modern Standby) turns all lights off; the firmware's sleep lighting shows when the lid is closed. Shutdown bits not yet confirmed; see docs/LOG.md |
-| Per-key colours | HID `0B05:19B6` direct mode (`5D BC`, 16 LEDs a packet; LEDs 0-166 keys on a 21-wide grid, 167-184 light bar and other zones), as in OpenRGB's Aura Core laptop controller | works (confirmed on a G835LXG 2026-12-21); key names come from the in-app mapping, saved in `%APPDATA%\RogControl\keymap.json`; reapplied at sign-in and on wake (the firmware does not keep it). The light bar has its own packet, `5D BC 02 01 00 00 00 00 00` + 12 RGB segments, found by capturing AURA Creator with USBPcap (2026-12-21); keys are sent as 168 LEDs, then the bar, then the closing packet (logo). Any effect command leaves per-key mode cleanly, and the app's next per-key frame takes over again (both confirmed 2026-12-22) |
+| Per-key colours | HID `0B05:19B6` direct mode (`5D BC`, 16 LEDs a packet; LEDs 0-166 keys on a 21-wide grid, 167-184 light bar and other zones), as in OpenRGB's Aura Core laptop controller | works (confirmed on a G835LXG 2026-12-21); key names come from the in-app mapping, saved in `%APPDATA%\AmplithianControl\keymap.json`; reapplied at sign-in and on wake (the firmware does not keep it). The light bar has its own packet, `5D BC 02 01 00 00 00 00 00` + 12 RGB segments, found by capturing AURA Creator with USBPcap (2026-12-21); keys are sent as 168 LEDs, then the bar, then the closing packet (logo). Any effect command leaves per-key mode cleanly, and the app's next per-key frame takes over again (both confirmed 2026-12-22) |
 | Movement over per-key colours: Cloud, Swirl, Rainbow sweep, Colour wave, Breathe, Light bar chase | per-key frames streamed at 30 a second from a background thread (one open handle) | works (all six confirmed on a G835LXG, 2026-12-21/22); 0.18% CPU at 30 fps (see "Performance" above); pauses when the screen is locked or the laptop sleeps; runs only while the app runs |
-| Lid matrix (AniMe/Slash, 68x34) | HID `0B05:193B` report `0x5E`, 640 bytes | not in this app; see AniMe Studio |
+| AniMe Vision lid (810 LEDs) | HID `0B05:193B` collection 2 (usage page `FF31`), feature report `0x5E`, 640 bytes; see "AniMe Vision" below | works (confirmed on a G835LXG, 2026-12-23) |
 
-Settings are saved in `%APPDATA%\RogControl\settings.json`; a short diagnostic log is kept in `%LOCALAPPDATA%\RogControl\log.txt`. With "Start with Windows" on, the app
+Settings are saved in `%APPDATA%\AmplithianControl\settings.json`; a short diagnostic log is kept in `%LOCALAPPDATA%\AmplithianControl\log.txt`. With "Start with Windows" on, the app
 starts in the tray at sign-in and applies them. Closing the window sends it to the tray; use Quit
 from the tray menu to exit.
 
 ## Armoury Crate
 
 Its services override these settings, so they are disabled (`tools\Disable-ArmouryCrate.ps1`, run
-elevated). The prior state is in `C:\ProgramData\RogControl\armoury-crate-before.json`,
+elevated). The prior state is in `C:\ProgramData\AmplithianControl\armoury-crate-before.json`,
 and `tools\Restore-ArmouryCrate.ps1` (or the button in the app) puts it back.
 
-## Build
-
-    dotnet build src\RogControl -c Release
-    dotnet publish src\RogControl -c Release -o publish
-
-## Install
-
-    powershell -ExecutionPolicy Bypass -File install.ps1
-
-Publishes to `%LOCALAPPDATA%\Programs\RogControl`, sets the HKCU Run entry
-(`RogControl.exe --tray`, which reapplies saved settings at sign-in) and starts it. Run it again to
-update; `-NoStartup` removes the Run entry, `-NoLaunch` skips starting it. No admin needed.
+## Build from source
 
 Needs the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`).
 
+    dotnet build src\AmplithianControl -c Release
+    powershell -ExecutionPolicy Bypass -File install.ps1             # build and install for this user
+    powershell -ExecutionPolicy Bypass -File tools\Build-Release.ps1  # the release zip, in dist\
+
+`install.ps1` builds, copies to `%LOCALAPPDATA%\Programs\AmplithianControl`, sets the start-up
+entry and starts the app; run it again to update. Earlier versions were called ROG Control: both
+installers replace that copy, and the app moves its settings to the new folders on first start.
+
 ## Licence
 
-GPL-3.0; see `LICENSE`.
+Copyright (C) 2026 Amplithian AI (Applied Intelligence) Studios LLC.
 
-Not affiliated with or endorsed by ASUS. ROG, Armoury Crate and AURA are ASUS trademarks, used here
-only to say which hardware and software this works with. It writes to the laptop's firmware
-interfaces directly; use it at your own risk. Tested only on the ROG Strix SCAR 18 (G835LXG).
+GPL-3.0-or-later; see `LICENSE`. The AniMe Vision editor is ported from AniMe Studio, released under
+the MIT licence; its notice is in `licenses/AniMe-Studio-MIT.txt`.
+
+Not affiliated with or endorsed by ASUS. ASUS, ROG, Strix, Armoury Crate, AURA and AniMe Vision are
+ASUS trademarks, used here only to say which hardware and software this works with. It writes to
+the laptop's firmware interfaces directly; use it at your own risk. Tested only on the ROG Strix
+SCAR 18 (G835LXG).

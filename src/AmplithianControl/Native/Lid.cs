@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace RogControl.Native;
+namespace AmplithianControl.Native;
 
 /// <summary>
 /// The AniMe Vision lid: 810 white LEDs behind the lid, USB 0B05:193B, HID collection COL02,

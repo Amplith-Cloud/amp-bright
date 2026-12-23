@@ -1,11 +1,11 @@
 using System.Text.Json;
-using RogControl.Native;
+using AmplithianControl.Native;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// Which key each keyboard LED sits under, learnt on this laptop (LED lit, user presses the key).
-/// Kept in %APPDATA%\RogControl\keymap.json.
+/// Kept in %APPDATA%\AmplithianControl\keymap.json.
 /// </summary>
 public sealed class KeyMap
 {
@@ -18,7 +18,7 @@ public sealed class KeyMap
 
     public bool IsMapped => LearnedUpTo >= Aura.TotalLeds - 1;
 
-    static readonly string File_ = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RogControl", "keymap.json");
+    static readonly string File_ = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AmplithianControl", "keymap.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
 
     public static KeyMap Load()

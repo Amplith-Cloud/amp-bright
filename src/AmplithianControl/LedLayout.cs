@@ -1,6 +1,6 @@
-using RogControl.Native;
+using AmplithianControl.Native;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// Where each LED sits, in grid cells: the keys on the 21-wide grid, framed by the light bar

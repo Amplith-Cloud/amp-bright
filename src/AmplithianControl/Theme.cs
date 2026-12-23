@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>Colours, fonts and factory helpers for the dark "gaming" look. The controls themselves are in Controls.cs.</summary>
 static class Theme

@@ -1,11 +1,11 @@
-namespace RogControl;
+namespace AmplithianControl;
 
-/// <summary>A short diagnostic log in %LOCALAPPDATA%\RogControl\log.txt (kept under 256 KB).</summary>
+/// <summary>A short diagnostic log in %LOCALAPPDATA%\AmplithianControl\log.txt (kept under 256 KB).</summary>
 static class Log
 {
     static readonly object Gate = new();
     static readonly string PathName = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RogControl", "log.txt");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AmplithianControl", "log.txt");
 
     public static void Write(string what)
     {

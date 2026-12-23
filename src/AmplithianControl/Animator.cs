@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using RogControl.Native;
+using AmplithianControl.Native;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 public enum AnimKind { None, Cloud, Swirl, RainbowSweep, ColourWave, Breathe, BarChase }
 public enum AnimDirection { LeftToRight, RightToLeft, BackToFront, FrontToBack, Clockwise, Anticlockwise }

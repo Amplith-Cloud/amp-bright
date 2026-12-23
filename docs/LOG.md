@@ -189,3 +189,26 @@ Added at the same time:
 
 - Shutdown lighting bits, and the logo and rear bytes.
 - Performance mode 3 and the names of the Mini LED modes.
+
+## 2026-12-23
+
+**New look.** Dark theme with custom-drawn controls (angled buttons, switches, sliders, dark
+drop-downs and scroll bars, dark title bar), a sidebar of pages, and a strip of live readings.
+
+**AniMe Vision lid, driven directly.** Armoury Crate was turned back on for a few minutes and played a
+GIF on the lid while USBPcap recorded the lid's USB device (`0B05:193B`): 4,450 frames in 5.5
+minutes, about 16 a second (63 ms apart). Each frame is three 640-byte feature reports on report
+`0x5E`: two halves of a 1,254-byte buffer (`5E C0 02 01 00 73 02`, `5E C0 02 74 02 73 02`) and a show
+command (`5E C0 03`). Start-up: `5E "ASUS Tech.Inc."`, `5E C4 01 80`, `5E C3 01`, `5E C0 04 03`.
+Bytes 1-810 carry the 810 LEDs; byte 0 was never lit.
+
+LED order, tested on the lid: lighting LEDs 1-68 gave a triangle in the band's top corner (not a line
+along the band), and LEDs 391-420 gave one horizontal row across the middle. So the order is by
+rows from the top corner, left to right, rows of 2, 4, ... 30 LEDs and then 30 each. Armoury Crate
+was disabled again afterwards with the same script.
+
+AniMe Studio's editor was then ported into the app as the AniMe Vision page and checked on the lid
+(scrolling text played, Stop darkened it).
+
+**Renamed to Amplithian Control** (0.2.0). Settings, key map and lid library move from the old
+`RogControl` folders on first start; the installers remove the old copy and its start-up entry.

@@ -1,9 +1,9 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
-using static RogControl.LidGeometry;
+using static AmplithianControl.LidGeometry;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>Pictures being fitted to the lid: grey frames (as 32-bit bitmaps, so GDI+ can scale them).</summary>
 sealed class LidSource : IDisposable

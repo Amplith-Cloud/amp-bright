@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace RogControl.Native;
+namespace AmplithianControl.Native;
 
 /// <summary>Finds HID collections by vendor, product and usage page, and writes feature reports.</summary>
 public static class Hid

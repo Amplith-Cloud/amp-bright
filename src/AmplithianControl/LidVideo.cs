@@ -1,7 +1,7 @@
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// Video frames through Windows Media Foundation's source reader (part of Windows: MP4/H.264,

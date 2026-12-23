@@ -3,7 +3,9 @@
   Puts Armoury Crate's services and scheduled tasks back as Disable-ArmouryCrate.ps1 found them. Run elevated.
 #>
 $ErrorActionPreference = 'Stop'
-$state = 'C:\ProgramData\RogControl\armoury-crate-before.json'
+$state = 'C:\ProgramData\AmplithianControl\armoury-crate-before.json'
+$oldState = 'C:\ProgramData\RogControl\armoury-crate-before.json'  # saved under the app's earlier name
+if (-not (Test-Path $state) -and (Test-Path $oldState)) { New-Item -ItemType Directory -Force (Split-Path $state) | Out-Null; Copy-Item $oldState $state }
 if (-not (Test-Path $state)) { throw "No saved state at $state" }
 $before = Get-Content -Raw $state | ConvertFrom-Json
 foreach ($s in $before.services) {

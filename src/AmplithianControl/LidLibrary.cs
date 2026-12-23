@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using static RogControl.LidGeometry;
+using static AmplithianControl.LidGeometry;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>An animation for the lid: frames of 810 brightnesses in AniMe Studio's LED order.</summary>
 sealed class LidProject
@@ -17,12 +17,12 @@ sealed class LidProject
 /// <summary>
 /// Saved animations, one folder each with project.json (AniMe Studio's "anime-studio/1" format, so
 /// either program opens the other's) and the GIFs AniMe Studio wrote. This app's library is
-/// %APPDATA%\RogControl\lid-library; AniMe Studio's own library (%USERPROFILE%\AniMeStudio\library)
+/// %APPDATA%\AmplithianControl\lid-library; AniMe Studio's own library (%USERPROFILE%\AniMeStudio\library)
 /// is listed too, and a project opened from there is saved back there.
 /// </summary>
 static class LidLibrary
 {
-    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RogControl", "lid-library");
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AmplithianControl", "lid-library");
     public static readonly string OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AniMeStudio", "library");
     const string Format = "anime-studio/1", DeviceName = "Strix 68x34 (810 LEDs)";
 

@@ -1,7 +1,7 @@
 using System.Text.Json;
-using RogControl.Native;
+using AmplithianControl.Native;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>What the user last chose; applied again at sign-in. Null means "never set here: leave it".</summary>
 public sealed class Settings
@@ -40,7 +40,7 @@ public sealed class Settings
         return c;
     }
 
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RogControl");
+    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AmplithianControl");
     static readonly string File_ = Path.Combine(Dir, "settings.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
 

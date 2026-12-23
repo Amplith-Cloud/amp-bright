@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace RogControl.Native;
+namespace AmplithianControl.Native;
 
 /// <summary>The primary display's refresh rates at its current resolution, and changing them.</summary>
 public static class Display

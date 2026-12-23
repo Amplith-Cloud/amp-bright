@@ -1,8 +1,8 @@
 using System.Drawing.Drawing2D;
-using static RogControl.LidGeometry;
-using static RogControl.Theme;
+using static AmplithianControl.LidGeometry;
+using static AmplithianControl.Theme;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// The lid drawn LED by LED: "lid" view puts each LED where it sits (diamonds on the staggered grid),

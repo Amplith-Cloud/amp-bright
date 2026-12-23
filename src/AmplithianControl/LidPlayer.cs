@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using RogControl.Native;
+using AmplithianControl.Native;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// Plays an animation on the AniMe Vision lid: streams its frames in a loop at its fps on its own

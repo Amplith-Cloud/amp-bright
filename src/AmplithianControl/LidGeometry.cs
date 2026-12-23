@@ -1,4 +1,4 @@
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// Where the lid's 810 LEDs are (ported from AniMe Studio). The lid is a diagonal band: in "slash"

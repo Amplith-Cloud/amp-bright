@@ -1,10 +1,10 @@
 using System.Diagnostics;
-using RogControl.Native;
-using static RogControl.LidGeometry;
-using static RogControl.Theme;
+using AmplithianControl.Native;
+using static AmplithianControl.LidGeometry;
+using static AmplithianControl.Theme;
 using Timer = System.Windows.Forms.Timer;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// AniMe Studio inside this app: draw, generate and import animations for the AniMe Vision lid,
@@ -212,7 +212,7 @@ sealed class LidEditor : Panel
         if (Directory.Exists(LidLibrary.OldDir))
             tops.Controls.Add(Btn("Copy AniMe Studio's", (_, _) => { int n = LidLibrary.ImportOld(); _report(true, n == 0 ? "AniMe Studio's library: nothing new to copy" : $"Copied {n} animation{(n == 1 ? "" : "s")} from AniMe Studio"); RefreshLibrary(); }));
         head.Controls.Add(tops);
-        var path = Lbl(LidLibrary.Dir, dim: true, font: Small); path.MaximumSize = new Size(S(300), 0);
+        var path = Lbl(LidLibrary.Dir.Replace(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "%APPDATA%"), dim: true, font: Small); path.MaximumSize = new Size(S(300), 0);
         head.Controls.Add(path);
         var foot = Row(Btn("Edit", (_, _) => { if (_lib.Selected?.Tag is string f) Open(f); }, 56), Btn("Play on lid", (_, _) => { if (_lib.Selected?.Tag is string f) PlayFolder(f); }),
             Btn("Folder", (_, _) => { if (_lib.Selected?.Tag is string f) Reveal(f); }, 56), Btn("Delete", (_, _) => { if (_lib.Selected?.Tag is string f) Delete(f); }, 56));

@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using RogControl.Native;
-using static RogControl.Theme;
+using AmplithianControl.Native;
+using static AmplithianControl.Theme;
 
-namespace RogControl;
+namespace AmplithianControl;
 
 /// <summary>
 /// Per-key colours: paint keys on a map of the keyboard and they change at once. "Map keys" lights
@@ -36,7 +36,7 @@ sealed class PerKeyForm : Form
     public PerKeyForm(Settings s, Animator anim, Icon icon)
     {
         _s = s; _anim = anim;
-        this.Text = "ROG Control: per-key colours";
+        this.Text = "Amplithian Control: per-key colours";
         Icon = icon;
         Dress(this);
         AutoScaleMode = AutoScaleMode.None;
@@ -51,7 +51,7 @@ sealed class PerKeyForm : Form
 
         // Tool bar: current colour, palette, fills, mapping.
         var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Card, Padding = new Padding(10, 8, 10, 8), WrapContents = true };
-        _swatch = Btn("Colourâ€¦", (_, _) => PickColour(), 90);
+        _swatch = Btn("Colour…", (_, _) => PickColour(), 90);
         tools.Controls.Add(_swatch);
         foreach (var c in new[] { Color.Red, Color.FromArgb(255, 90, 0), Color.Yellow, Color.Lime, Color.Cyan, Color.Blue, Color.FromArgb(150, 0, 255), Color.Magenta, Color.White, Color.Black })
         {
