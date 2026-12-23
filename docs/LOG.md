@@ -212,3 +212,9 @@ AniMe Studio's editor was then ported into the app as the AniMe Vision page and 
 
 **Renamed to Amplithian Control** (0.2.0). Settings, key map and lid library move from the old
 `RogControl` folders on first start; the installers remove the old copy and its start-up entry.
+
+### Lighting page: which mode is in use
+
+- A **Keyboard shows** card at the top of the Lighting page has two radio buttons: *Firmware effect* and *Per-key colours*. The one in use is filled, and its card below is outlined in red and tagged IN USE.
+- Choosing *Firmware effect* closes the per-key editor if it is open and applies the effect set in its card. Choosing *Per-key colours* puts the saved colours and movement back; with none saved, it opens the editor. Apply effect and the editor still switch modes, and the radio buttons follow.
+- Brightness moved into that card: one setting covers the keyboard and light bar in either mode.
