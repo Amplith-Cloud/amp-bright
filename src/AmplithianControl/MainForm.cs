@@ -84,6 +84,11 @@ public sealed class MainForm : Form
         gpu.Controls.Add(Row(_eco, _std, _ult));
         gpu.Controls.Add(Lbl("Switching to or from Ultimate changes the display MUX and takes effect after a restart.", dim: true));
 
+        var nv = CardIn(gpuP, "NVIDIA GPU", 0, 2, colSpan: 2);
+        foreach (var t in _nvTiles) t.BackColor = Theme.Card;
+        nv.Controls.Add(Row(_nvTiles));
+        nv.Controls.Add(_nvNote);
+
         // ---- Display
         var dispP = Page("display", "", "Display", "The built-in panel.");
         var disp = CardIn(dispP, "Panel", 0, 1);
@@ -277,6 +282,13 @@ public sealed class MainForm : Form
     readonly Animator _anim;
     readonly LidPlayer _lid = new();
     readonly Label _perKeyNow = Lbl("", dim: true);
+    // NVIDIA readings (Native/Nvml.cs): the strip's GPU temperature and the Graphics page's card
+    readonly Nvml _nv = new();
+    string _gpuMode = "unknown";
+    readonly StatTile _nvTemp = new("Temperature", 130), _nvPower = new("Power", 130), _nvClock = new("Clock", 130),
+        _nvMem = new("VRAM clock", 140), _nvLoad = new("Load", 110), _nvVram = new("VRAM used", 150);
+    StatTile[] _nvTiles => new[] { _nvTemp, _nvPower, _nvClock, _nvMem, _nvLoad, _nvVram };
+    readonly Label _nvNote = Lbl("", dim: true);
     readonly Radio _useFx = new() { Text = "Firmware effect", Font = Theme.Nav, ForeColor = Theme.Text, Margin = new Padding(0, S(4), S(36), S(4)) };
     readonly Radio _usePk = new() { Text = "Per-key colours", Font = Theme.Nav, ForeColor = Theme.Text, Margin = new Padding(0, S(4), S(12), S(4)) };
     CardPanel? _fxCard, _pkCard;
@@ -300,6 +312,7 @@ public sealed class MainForm : Form
         _tray.Visible = false;
         _anim.Stop();
         _lid.Stop();
+        _nv.Dispose();
         base.OnFormClosing(e);
     }
 
@@ -480,10 +493,40 @@ public sealed class MainForm : Form
     {
         static Color Heat(int t) => t >= 90 ? Accent : t >= 75 ? Warn : Theme.Text;
         var ct = _acpi.Get(AtkAcpi.TempCpu); var gt = _acpi.Get(AtkAcpi.TempGpu);
+        var nv = PollNvidia();
+        if (nv?.TempC is { } nt) gt = (int)nt; // the firmware's GPU sensor reads 0 on this laptop
         if (ct is > 0) _tCpu.Set($"{ct}", "°C", Heat((int)ct)); else _tCpu.Set("—");
         if (gt is > 0) _tGpu.Set($"{gt}", "°C", Heat((int)gt)); else _tGpu.Set("—");
         void Fan(StatTile t, uint id) { if (_acpi.Get(id) is { } f) t.Set($"{f * 100:N0}", "rpm", f == 0 ? Dim : Theme.Text); else t.Set("n/a", "", Dim); }
         Fan(_tCpuFan, AtkAcpi.CpuFan); Fan(_tGpuFan, AtkAcpi.GpuFan); Fan(_tMidFan, AtkAcpi.MidFan);
+    }
+
+    /// <summary>
+    /// NVIDIA readings, when asking cannot cost battery: never in Eco (the GPU is off); always in
+    /// Ultimate (it is on anyway); in Standard only while this window is open, because asking
+    /// wakes a sleeping hybrid GPU. Otherwise the driver is let go so the GPU can sleep.
+    /// </summary>
+    Nvml.Reading? PollNvidia()
+    {
+        bool open = Visible && WindowState != FormWindowState.Minimized;
+        bool want = _gpuMode == "Ultimate" || (_gpuMode == "Standard" && open);
+        var r = want ? _nv.Read() : null;
+        if (!want) _nv.Close();
+        foreach (var t in _nvTiles) if (r is null) t.Set("—", "", Dim);
+        if (r is null)
+        {
+            _nvNote.Text = _gpuMode == "Eco" ? "The NVIDIA GPU is off (Eco)." : want ? "No reading from the NVIDIA driver (nvml.dll)." : "Not read while this window is closed, so the GPU can sleep.";
+            return null;
+        }
+        static string N(double? v, string f) => v is { } x ? x.ToString(f) : "—";
+        _nvTemp.Set(N(r.TempC, "0"), "°C", r.TempC >= 87 ? Accent : r.TempC >= 75 ? Warn : Theme.Text);
+        _nvPower.Set(N(r.PowerW, "0.0"), "W");
+        _nvClock.Set(N(r.ClockMHz, "0"), "MHz");
+        _nvMem.Set(N(r.MemClockMHz, "0"), "MHz");
+        _nvLoad.Set(N(r.LoadPct, "0"), "%");
+        _nvVram.Set(r.VramUsedGB is { } u && r.VramTotalGB is { } t2 ? $"{u:0.0}/{t2:0}" : "—", "GB");
+        _nvNote.Text = (_nv.Name ?? "NVIDIA GPU") + (_gpuMode == "Standard" ? ". Read only while this window is open, so the GPU can sleep." : ".");
+        return r;
     }
 
     // ------------------------------------------------------------------ performance
@@ -515,6 +558,7 @@ public sealed class MainForm : Form
     {
         var mux = _acpi.Get(AtkAcpi.GpuMux); var eco = _acpi.Get(AtkAcpi.GpuEco);
         string mode = mux == 0 ? "Ultimate" : eco == 1 ? "Eco" : mux == 1 ? "Standard" : "unknown";
+        _gpuMode = mode;
         _gpuNow.Text = $"Now: {mode}" + (_muxPending ? "  (restart pending)" : "");
         _tGpuMode.Set(mode == "unknown" ? "—" : mode, _muxPending ? "restart" : "", mode == "Ultimate" ? Accent : Theme.Text);
         Selected(_eco, mode == "Eco"); Selected(_std, mode == "Standard"); Selected(_ult, mode == "Ultimate");
