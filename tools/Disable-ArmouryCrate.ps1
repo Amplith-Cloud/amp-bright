@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Stops and disables Armoury Crate and the ASUS background services that fight rog-control.
+  Stops and disables Armoury Crate and the ASUS background services that fight Amplithian Control.
   Saves each service's and task's prior state first; Restore-ArmouryCrate.ps1 puts them back.
   Run elevated.
 
   Kept running on purpose:
-    ASUSOptimization  - Fn hotkeys (brightness, mute, etc.) until rog-control handles them itself
+    ASUSOptimization  - Fn hotkeys (brightness, mute, etc.) until Amplithian Control handles them itself
     AsusPTPService    - the precision touchpad
-    the ATK ACPI driver (ASUS System Control Interface) - rog-control talks to it
+    the ATK ACPI driver (ASUS System Control Interface) - Amplithian Control talks to it
 #>
 $ErrorActionPreference = 'Stop'
 $state = 'C:\ProgramData\AmplithianControl\armoury-crate-before.json'
