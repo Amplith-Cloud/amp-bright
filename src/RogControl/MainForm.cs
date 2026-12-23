@@ -138,6 +138,9 @@ public sealed class MainForm : Form
         pw.Controls.Add(Primary("Apply power states", (_, _) => ApplyPower(), 170));
         pw.Controls.Add(Lbl("On this laptop Windows sleep turns every light off whatever is set here. Closing the lid (set to do nothing)\nuses the Sleep column: with the light bar's Sleep on, the bar, logo and lid panel pulse and per-key colours stop.", dim: true));
 
+        // ---- AniMe Vision (the lid)
+        new LidEditor(_s, _lid, Report).Attach(Page("lid", "\uE7F4", "AniMe Vision", "The lid's LED panel: draw, import and play animations on it."));
+
         // ---- System
         var sysP = Page("system", "", "System", "Start-up, sounds, and Armoury Crate.");
         var start = CardIn(sysP, "Start-up", 0, 1);
@@ -155,7 +158,7 @@ public sealed class MainForm : Form
         // ---- Frame: status strip on top, sidebar on the left, the page, a status line at the bottom.
         var side = new Panel { Dock = DockStyle.Left, Width = S(210), BackColor = Side, Padding = new Padding(0, S(12), 0, 0) };
         side.Paint += (_, e) => { using var p = new Pen(Edge); e.Graphics.DrawLine(p, side.Width - 1, 0, side.Width - 1, side.Height); };
-        foreach (var key in new[] { "system", "lighting", "battery", "display", "gpu", "perf" }) side.Controls.Add(_nav[key].nav); // Dock=Top stacks in reverse
+        foreach (var key in new[] { "system", "lid", "lighting", "battery", "display", "gpu", "perf" }) side.Controls.Add(_nav[key].nav); // Dock=Top stacks in reverse
 
         var strip = new Panel { Dock = DockStyle.Top, Height = S(80), BackColor = Side };
         strip.Paint += (_, e) => PaintStrip(e.Graphics, strip);
@@ -191,18 +194,18 @@ public sealed class MainForm : Form
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
         {
             Log.Write($"power: {e.Mode}");
-            if (e.Mode == Microsoft.Win32.PowerModes.Suspend) _anim.Paused = true;
-            if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(() => { _anim.Paused = false; ApplySavedLighting(); });
+            if (e.Mode == Microsoft.Win32.PowerModes.Suspend) _anim.Paused = _lid.Paused = true;
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(() => { _anim.Paused = false; ApplySavedLighting(); _lid.Reinit(); _lid.Paused = false; });
         };
         // Animation holds still while the screen is locked: nobody is looking, and it saves power.
         Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) =>
         {
             Log.Write($"session: {e.Reason}");
-            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _anim.Paused = true;
-            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) _anim.Paused = false;
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _anim.Paused = _lid.Paused = true;
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) _anim.Paused = _lid.Paused = false;
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Log.Write("display settings changed");
-        _tick.Tick += (_, _) => { Poll(); KeepAnimating(); };
+        _tick.Tick += (_, _) => { Poll(); KeepAnimating(); KeepLid(); };
         Log.Write($"started{(startInTray ? " in the tray" : "")}");
         LoadState();
         // Saved settings go to the laptop on every start, not only at sign-in: started any other way
@@ -265,6 +268,7 @@ public sealed class MainForm : Form
     bool _loading, _quit;
     PerKeyForm? _perKey;
     readonly Animator _anim;
+    readonly LidPlayer _lid = new();
     readonly Label _perKeyNow = Lbl("", dim: true);
 
     protected override void OnResize(EventArgs e)
@@ -285,6 +289,7 @@ public sealed class MainForm : Form
         if (!_quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; } // close = tray
         _tray.Visible = false;
         _anim.Stop();
+        _lid.Stop();
         base.OnFormClosing(e);
     }
 
@@ -295,8 +300,19 @@ public sealed class MainForm : Form
         _toTray = true;
         try { WindowState = FormWindowState.Normal; ShowInTaskbar = true; }
         finally { _toTray = false; }
-        Show(); Activate();
+        Show();
+        // Setting WindowState while hidden only stores it; if Windows still has the window minimised,
+        // Show() brings it back minimised (it flashed up and dropped to the taskbar). Restore it outright.
+        if (IsIconic(Handle))
+        {
+            _toTray = true;
+            try { ShowWindow(Handle, 9 /* SW_RESTORE */); WindowState = FormWindowState.Normal; }
+            finally { _toTray = false; }
+        }
+        Activate();
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
 
     void Report(bool ok, string what)
     {
@@ -352,7 +368,29 @@ public sealed class MainForm : Form
         if (_s.PerformanceMode is { } pm) _acpi.Set(AtkAcpi.PerformanceMode, pm);
         if (_s.BatteryLimit is { } bl) _acpi.Set(AtkAcpi.BatteryLimit, bl);
         ApplySavedLighting();
+        ApplySavedLid();
         RefreshPerf();
+    }
+
+    /// <summary>The lid's start-up animation, unless the lid is already playing something.</summary>
+    void ApplySavedLid()
+    {
+        if (_lid.Wanted || _s.LidStartup is not { } folder) return;
+        try
+        {
+            var p = LidLibrary.Load(folder);
+            _lid.Play(p.Frames, p.Fps, folder);
+            Log.Write($"lid: start-up animation {p.Name}");
+        }
+        catch (Exception e) { Log.Write($"lid: start-up animation {folder} not loaded: {e.Message}"); }
+    }
+
+    /// <summary>Watchdog for the lid, as KeepAnimating is for the keyboard.</summary>
+    void KeepLid()
+    {
+        if (!_lid.Wanted || _lid.Running || _lid.Paused) return;
+        Log.Write("watchdog: lid animation wanted but not running; starting it");
+        _lid.Start();
     }
 
     /// <summary>Lighting only: at sign-in and after the laptop wakes (per-key colours are not kept by the firmware).</summary>

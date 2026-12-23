@@ -9,7 +9,8 @@ public static class Hid
     /// <param name="FeatureReportId">The collection's feature report id: a report with another id is refused.</param>
     public sealed record Device(string Path, ushort UsagePage, ushort Usage, int FeatureLength, byte FeatureReportId);
 
-    public static List<Device> Find(ushort vid, ushort pid, ushort usagePage)
+    /// <param name="usagePage">Only collections with this usage page; null for every collection of the device.</param>
+    public static List<Device> Find(ushort vid, ushort pid, ushort? usagePage)
     {
         var list = new List<Device>();
         HidD_GetHidGuid(out var guid);
@@ -30,7 +31,7 @@ public static class Hid
                     string path = Marshal.PtrToStringUni(buf + 4) ?? "";
                     if (!path.Contains(want, StringComparison.OrdinalIgnoreCase)) continue;
                     var caps = Caps(path);
-                    if (caps != null && caps.UsagePage == usagePage) list.Add(caps);
+                    if (caps != null && (usagePage == null || caps.UsagePage == usagePage)) list.Add(caps);
                 }
                 finally { Marshal.FreeHGlobal(buf); }
             }

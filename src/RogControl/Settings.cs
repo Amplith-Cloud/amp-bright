@@ -25,6 +25,8 @@ public sealed class Settings
     public AnimDirection AnimDirection { get; set; } = AnimDirection.LeftToRight;
     /// <summary>The colour of the wave band and the bar chase.</summary>
     public int AnimColor { get; set; } = unchecked((int)0xFFFFFFFF);
+    /// <summary>The lid animation (its library folder) played whenever the app starts; null for none.</summary>
+    public string? LidStartup { get; set; }
     /// <summary>The main window's last page.</summary>
     public string? Page { get; set; }
 
