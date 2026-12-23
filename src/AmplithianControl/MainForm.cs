@@ -109,6 +109,9 @@ public sealed class MainForm : Form
         _usePk.Click += (_, _) => UsePerKey();
         src.Controls.Add(Row(_useFx, _usePk));
         src.Controls.Add(_perKeyNow);
+        src.Controls.Add(Row(Field("Brightness"), Lbl("Off", dim: true), _bright, Lbl("High", dim: true)));
+        src.Controls.Add(Lbl("Brightness covers the whole keyboard and light bar, whichever of the two is showing.", dim: true));
+        _bright.Scroll += (_, _) => SetBrightness(_bright.Value);
         var fx = CardIn(lightP, "Firmware effect", 0, 2);
         _fxCard = (CardPanel)fx.Parent!;
         fx.Controls.Add(Lbl("Runs on the keyboard itself: no CPU, and it keeps\ngoing when this app is closed.", dim: true));
@@ -118,8 +121,6 @@ public sealed class MainForm : Form
         _c2 = Btn("Colour 2", (_, _) => PickColour(2), 100);
         fx.Controls.Add(Row(Field("Colours"), _c1, _c2));
         fx.Controls.Add(Row(Field(""), Primary("Apply effect", (_, _) => ApplyEffect(), 140)));
-        fx.Controls.Add(Row(Field("Brightness"), Lbl("Off", dim: true), _bright, Lbl("High", dim: true)));
-        _bright.Scroll += (_, _) => SetBrightness(_bright.Value);
         fx.Controls.Add(Row(Field(""), Btn("Lights on (reset)", (_, _) => LightsOn())));
         fx.Controls.Add(Lbl("Reset: every light allowed in every state, full brightness, this effect.", dim: true));
 
