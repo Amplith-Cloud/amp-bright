@@ -147,7 +147,11 @@ sealed class Animator : IDisposable
 
             case AnimKind.Breathe:
             {
-                double level = 0.08 + 0.92 * (0.5 - 0.5 * Math.Cos(t * Math.PI * 0.5 * speed));
+                // Even to the eye: the swing is in perceived brightness (from 40% up to full), turned
+                // into LED power with a 2.2 gamma. A straight swing in power (it went down to 8%)
+                // seemed to hang bright and then dip hard and fast near off: a flash on every breath.
+                double ease = 0.5 - 0.5 * Math.Cos(t * Math.PI * 0.5 * speed);
+                double level = Math.Pow(0.40 + 0.60 * ease, 2.2);
                 for (int i = 0; i < o.Length; i++) o[i] = Scale(b[i], level);
                 break;
             }
