@@ -104,7 +104,13 @@ public sealed class MainForm : Form
 
         // ---- Lighting
         var lightP = Page("lighting", "", "Lighting", "Keyboard, light bar and logo.");
-        var fx = CardIn(lightP, "Firmware effect", 0, 1);
+        var src = CardIn(lightP, "Keyboard shows", 0, 1, colSpan: 2);
+        _useFx.Click += (_, _) => UseFirmware();
+        _usePk.Click += (_, _) => UsePerKey();
+        src.Controls.Add(Row(_useFx, _usePk));
+        src.Controls.Add(_perKeyNow);
+        var fx = CardIn(lightP, "Firmware effect", 0, 2);
+        _fxCard = (CardPanel)fx.Parent!;
         fx.Controls.Add(Lbl("Runs on the keyboard itself: no CPU, and it keeps\ngoing when this app is closed.", dim: true));
         fx.Controls.Add(Row(Field("Effect"), _mode));
         fx.Controls.Add(Row(Field("Speed"), _speed));
@@ -117,13 +123,13 @@ public sealed class MainForm : Form
         fx.Controls.Add(Row(Field(""), Btn("Lights on (reset)", (_, _) => LightsOn())));
         fx.Controls.Add(Lbl("Reset: every light allowed in every state, full brightness, this effect.", dim: true));
 
-        var pk = CardIn(lightP, "Per-key colours", 1, 1);
+        var pk = CardIn(lightP, "Per-key colours", 1, 2);
+        _pkCard = (CardPanel)pk.Parent!;
         pk.Controls.Add(Lbl("Paint each key and the light bar, and add movement:\nCloud, Swirl, Rainbow sweep, Colour wave, Breathe, Bar chase.", dim: true));
         pk.Controls.Add(Primary("Open per-key editor…", (_, _) => OpenPerKey(), 200));
-        pk.Controls.Add(_perKeyNow);
-        pk.Controls.Add(Lbl("Movement is drawn by this app at 30 frames a second\n(about 0.2% of the CPU). Choosing a firmware effect\nswitches per-key colours off; the editor switches them on.", dim: true));
+        pk.Controls.Add(Lbl("Movement is drawn by this app at 30 frames a second\n(about 0.2% of the CPU). Applying a firmware effect\nswitches to it; painting in the editor switches here.", dim: true));
 
-        var pw = CardIn(lightP, "Lights in each power state", 0, 2, colSpan: 2);
+        var pw = CardIn(lightP, "Lights in each power state", 0, 3, colSpan: 2);
         var pg = new TableLayoutPanel { ColumnCount = 5, RowCount = 5, AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0, S(2), 0, S(6)) };
         string[] states = { "Boot", "Awake", "Sleep", "Shutdown" }, zones = { "Keyboard", "Light bar", "Logo", "Rear" };
         pg.Controls.Add(Lbl(""), 0, 0);
@@ -270,6 +276,9 @@ public sealed class MainForm : Form
     readonly Animator _anim;
     readonly LidPlayer _lid = new();
     readonly Label _perKeyNow = Lbl("", dim: true);
+    readonly Radio _useFx = new() { Text = "Firmware effect", Font = Theme.Nav, ForeColor = Theme.Text, Margin = new Padding(0, S(4), S(36), S(4)) };
+    readonly Radio _usePk = new() { Text = "Per-key colours", Font = Theme.Nav, ForeColor = Theme.Text, Margin = new Padding(0, S(4), S(12), S(4)) };
+    CardPanel? _fxCard, _pkCard;
 
     protected override void OnResize(EventArgs e)
     {
@@ -429,7 +438,35 @@ public sealed class MainForm : Form
         RefreshPerKeyNow();
     }
 
-    void RefreshPerKeyNow() => _perKeyNow.Text = !_s.PerKeyActive ? "off: the keyboard shows the effect above" : _s.Animation == AnimKind.None ? "on: the keyboard shows your per-key colours" : $"on, moving: {AnimName(_s.Animation)}";
+    void RefreshPerKeyNow()
+    {
+        bool pk = _s.PerKeyActive;
+        _useFx.Checked = !pk; _usePk.Checked = pk;
+        if (_fxCard != null) _fxCard.Active = !pk;
+        if (_pkCard != null) _pkCard.Active = pk;
+        _perKeyNow.Text = !pk ? $"The keyboard runs the firmware effect: {_s.AuraMode ?? AuraMode.Static}."
+            : _s.Animation == AnimKind.None ? "The keyboard shows your per-key colours, still."
+            : $"The keyboard shows your per-key colours, moving: {AnimName(_s.Animation)}.";
+    }
+
+    /// <summary>Radio: back to the firmware effect chosen in its card.</summary>
+    void UseFirmware()
+    {
+        if (!_s.PerKeyActive) return;
+        if (_perKey is { IsDisposed: false }) _perKey.Close(); // the editor drives the keyboard while it is open
+        ApplyEffect();
+    }
+
+    /// <summary>Radio: back to the saved per-key colours (and movement); with none saved yet, open the editor.</summary>
+    void UsePerKey()
+    {
+        if (_s.PerKeyActive) return;
+        if (_s.PerKey() is null) { OpenPerKey(); return; }
+        _s.PerKeyActive = true; _s.Save();
+        ApplySavedLighting();
+        RefreshPerKeyNow();
+        Report(true, "Keyboard: per-key colours");
+    }
 
     internal static string AnimName(AnimKind k) => k switch
     {

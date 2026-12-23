@@ -90,6 +90,53 @@ public sealed class Toggle : CheckBox
     }
 }
 
+/// <summary>Round radio button with its label to the right. AutoCheck is off: the owner sets Checked from the real state.</summary>
+public sealed class Radio : RadioButton
+{
+    bool _hot;
+
+    public Radio()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        AutoSize = true; AutoCheck = false; Cursor = Cursors.Hand;
+    }
+
+    int D => S(20);
+
+    public override Size GetPreferredSize(Size proposed)
+    {
+        var t = string.IsNullOrEmpty(Text) ? Size.Empty : TextRenderer.MeasureText(Text, Font);
+        return new Size(D + (t.Width > 0 ? S(10) + t.Width : 0) + 2, Math.Max(D, t.Height) + S(6));
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor is { A: 255 } pb ? pb : Card);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var c = new RectangleF(1, (Height - D) / 2f, D, D);
+        bool on = Checked;
+        var edge = !Enabled ? Edge : on ? Accent : _hot ? Blend(Accent, Edge, 0.35) : Edge;
+        using (var b = new SolidBrush(Raised)) g.FillEllipse(b, c);
+        if (on && Enabled)
+            using (var glow = new SolidBrush(Color.FromArgb(50, Accent))) g.FillEllipse(glow, c.X - S(2), c.Y - S(2), c.Width + S(4), c.Height + S(4));
+        using (var p = new Pen(edge, S(2))) g.DrawEllipse(p, c);
+        if (on)
+        {
+            float d = D - S(10);
+            using var k = new SolidBrush(Enabled ? Accent : Dim);
+            g.FillEllipse(k, c.X + (D - d) / 2, c.Y + (D - d) / 2, d, d);
+        }
+        if (!string.IsNullOrEmpty(Text))
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(D + S(10), 0, Width - D - S(10), Height), !Enabled ? Dim : on ? Theme.Text : Dim,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+}
+
 /// <summary>Horizontal slider. Scroll is raised for the user's changes only; ValueChanged for any change.</summary>
 public sealed class Slider : Control
 {
@@ -172,6 +219,9 @@ public sealed class CardPanel : Panel
 {
     public readonly FlowLayoutPanel Content;
     readonly string _title;
+    bool _active;
+    /// <summary>Outline the card in the accent colour: it is what the hardware is showing now.</summary>
+    public bool Active { get => _active; set { if (_active == value) return; _active = value; Invalidate(); } }
 
     public CardPanel(string title)
     {
@@ -200,7 +250,9 @@ public sealed class CardPanel : Panel
         using (var band = new LinearGradientBrush(new Rectangle(0, 0, Width, S(44) + 1), Color.FromArgb(22, Accent), Color.FromArgb(0, Accent), LinearGradientMode.Vertical))
             g.FillRectangle(band, 0, 0, Width, S(44));
         g.ResetClip();
-        using (var p = new Pen(Edge)) g.DrawPath(p, path);
+        using (var p = new Pen(_active ? Accent : Edge, _active ? S(2) : 1f)) g.DrawPath(p, path);
+        if (_active)
+            TextRenderer.DrawText(g, "IN USE", Caps, new Rectangle(0, S(16), Width - S(28), S(20)), Accent, TextFormatFlags.Right | TextFormatFlags.NoPrefix);
         using (var top = new LinearGradientBrush(new Rectangle(0, 0, Math.Max(1, Width / 2), 2), Accent, Color.FromArgb(0, Accent), LinearGradientMode.Horizontal))
             g.FillRectangle(top, 1, 0, Width / 2, 2);
         using (var mark = new SolidBrush(Accent)) g.FillPolygon(mark, new PointF[] { new(S(20), S(18)), new(S(24), S(18)), new(S(24), S(34)), new(S(20), S(34)) });
