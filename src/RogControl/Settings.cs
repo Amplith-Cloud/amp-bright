@@ -25,6 +25,8 @@ public sealed class Settings
     public AnimDirection AnimDirection { get; set; } = AnimDirection.LeftToRight;
     /// <summary>The colour of the wave band and the bar chase.</summary>
     public int AnimColor { get; set; } = unchecked((int)0xFFFFFFFF);
+    /// <summary>The main window's last page.</summary>
+    public string? Page { get; set; }
 
     /// <summary>The saved per-key colours padded to the current LED count (older saves are shorter:
     /// the light bar came later), or null when none are saved.</summary>

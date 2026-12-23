@@ -26,7 +26,7 @@ sealed class PerKeyForm : Form
     // Mapping
     readonly Panel _learnBar = new() { Dock = DockStyle.Top, BackColor = Color.FromArgb(44, 24, 30), Visible = false, Padding = new Padding(14, 8, 14, 8) };
     readonly Label _learnText = Lbl("", font: Title);
-    readonly TextBox _nameBox = new() { Width = S(180), BackColor = Color.FromArgb(44, 44, 52), ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, Font = Body };
+    readonly TextBox _nameBox = new() { Width = S(180), BackColor = Theme.Raised, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, Font = Body };
     int _learn = -1;            // LED being identified, -1 when not mapping
     bool _naming;               // the name box has the keyboard; the hook lets keys through
     readonly HashSet<int> _held = new();
@@ -38,7 +38,7 @@ sealed class PerKeyForm : Form
         _s = s; _anim = anim;
         this.Text = "ROG Control: per-key colours";
         Icon = icon;
-        BackColor = Back; ForeColor = Theme.Text; Font = Body;
+        Dress(this);
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
 
@@ -51,7 +51,7 @@ sealed class PerKeyForm : Form
 
         // Tool bar: current colour, palette, fills, mapping.
         var tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Card, Padding = new Padding(10, 8, 10, 8), WrapContents = true };
-        _swatch = Btn("Colour…", (_, _) => PickColour(), 90);
+        _swatch = Btn("Colourâ€¦", (_, _) => PickColour(), 90);
         tools.Controls.Add(_swatch);
         foreach (var c in new[] { Color.Red, Color.FromArgb(255, 90, 0), Color.Yellow, Color.Lime, Color.Cyan, Color.Blue, Color.FromArgb(150, 0, 255), Color.Magenta, Color.White, Color.Black })
         {
@@ -68,7 +68,7 @@ sealed class PerKeyForm : Form
         var animBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Card, Padding = new Padding(10, 0, 10, 8), WrapContents = true };
         var kind = Combo(Enum.GetValues<AnimKind>().Select(k => (object)new Choice<AnimKind>(k, MainForm.AnimName(k))), 300);
         kind.SelectedIndex = Array.IndexOf(Enum.GetValues<AnimKind>(), s.Animation);
-        var speed = new TrackBar { Minimum = 1, Maximum = 10, Value = Math.Clamp(s.AnimSpeed, 1, 10), Width = S(160), TickStyle = TickStyle.None, AutoSize = false, Height = S(30), Margin = new Padding(0, 4, 6, 0) };
+        var speed = new Slider { Minimum = 1, Maximum = 10, Value = Math.Clamp(s.AnimSpeed, 1, 10), Width = S(160) };
         var dir = Combo(Enum.GetValues<AnimDirection>().Select(d => (object)new Choice<AnimDirection>(d, DirName(d))), 150);
         dir.SelectedIndex = Array.IndexOf(Enum.GetValues<AnimDirection>(), s.AnimDirection);
         Button animColour = null!;
@@ -390,7 +390,6 @@ sealed class KeyboardView : Control
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var zonesTop = RectOf(Aura.KeyLeds).Top;
         TextRenderer.DrawText(g, "Logo and other zones.   The ring around the keys is the light bar: back edge at the top, front edge at the bottom.", Theme.Body, new Point(Pad, zonesTop - Theme.S(24)), Theme.Dim);
-        using var edge = new Pen(Theme.Edge);
         using var hi = new Pen(Color.White, Theme.S(3));
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         for (int i = 0; i < Aura.TotalLeds; i++)
@@ -399,8 +398,12 @@ sealed class KeyboardView : Control
             var r = RectOf(i);
             var c = _leds[i];
             bool off = c.R + c.G + c.B < 30;
-            using (var b = new SolidBrush(off ? Theme.Card : c)) g.FillRectangle(b, r);
-            g.DrawRectangle(i == _hi ? hi : edge, r);
+            // A key cap: angled corners, lit from the top (the colour), darker toward the bottom edge.
+            using var cap = Theme.Chamfer(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), Theme.S(6), tl: true, br: true);
+            var top = off ? Theme.Card : c;
+            using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(r, top, Theme.Blend(top, Color.Black, off ? 0.2 : 0.35), System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                g.FillPath(b, cap);
+            using (var rim = new Pen(off ? Theme.Edge : Theme.Blend(c, Color.White, 0.35))) g.DrawPath(i == _hi ? hi : rim, cap);
             var name = _map.Name(i);
             using var tb = new SolidBrush(off ? (_map.Labels.ContainsKey(i) ? Theme.Text : Theme.Dim) : PerKeyForm.Contrast(c));
             g.DrawString(name, Font, tb, r, sf);

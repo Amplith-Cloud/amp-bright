@@ -16,135 +16,177 @@ public sealed class MainForm : Form
     readonly Label _status = Lbl("", dim: true);
     bool _muxPending;
 
-    // performance + monitor
+    // status strip
+    readonly StatTile _tCpu = new("CPU"), _tGpu = new("GPU"), _tCpuFan = new("CPU fan", 120), _tGpuFan = new("GPU fan", 120),
+        _tMidFan = new("Mid fan", 120), _tMode = new("Mode", 128), _tGpuMode = new("GPU mode", 128), _tCharge = new("Charge limit", 120);
+    // performance
     readonly Dictionary<int, Button> _perf = new();
     readonly Label _perfNow = Lbl("", dim: true);
-    readonly Label _cpuT = Lbl("—", font: Big), _gpuT = Lbl("—", font: Big);
-    readonly Label _fans = Lbl("", dim: true);
     // gpu
     readonly Label _gpuNow = Lbl("", font: Theme.Title);
     readonly Button _eco, _std, _ult;
     // display
-    readonly ComboBox _hz = Combo(Array.Empty<object>(), 110);
-    readonly CheckBox _overdrive = Chk("Panel overdrive");
-    readonly ComboBox _miniLed = Combo(new object[] { "Mode 0", "Mode 1", "Mode 2" }, 110);
-    readonly CheckBox _bootSound = Chk("Boot sound");
+    readonly ComboBox _hz = Combo(Array.Empty<object>(), 120);
+    readonly Toggle _overdrive = Chk("Panel overdrive (faster pixel response)");
+    readonly ComboBox _miniLed = Combo(new object[] { "Mode 0", "Mode 1", "Mode 2" }, 120);
+    readonly Toggle _bootSound = Chk("Boot sound");
     string? _displayDev;
     // battery
-    readonly TrackBar _limit = new() { Minimum = 40, Maximum = 100, TickFrequency = 10, SmallChange = 5, LargeChange = 10, Width = S(260), BackColor = Theme.Card };
+    readonly Slider _limit = new() { Minimum = 40, Maximum = 100, Step = 5, Ticks = true, Width = S(360) };
     readonly Label _limitNow = Lbl("", font: Big);
     // lighting
-    readonly ComboBox _mode = Combo(Enum.GetValues<AuraMode>().Cast<object>());
-    readonly ComboBox _speed = Combo(Enum.GetValues<AuraSpeed>().Cast<object>(), 110);
+    readonly ComboBox _mode = Combo(Enum.GetValues<AuraMode>().Cast<object>(), 170);
+    readonly ComboBox _speed = Combo(Enum.GetValues<AuraSpeed>().Cast<object>(), 120);
     readonly Button _c1, _c2;
-    readonly TrackBar _bright = new() { Minimum = 0, Maximum = 3, TickFrequency = 1, Width = S(200), BackColor = Theme.Card };
-    readonly CheckBox[,] _power = new CheckBox[4, 4];
+    readonly Slider _bright = new() { Minimum = 0, Maximum = 3, Step = 1, Ticks = true, Width = S(220) };
+    readonly Toggle[,] _power = new Toggle[4, 4];
     // system
-    readonly CheckBox _autostart = Chk("Start with Windows (in the tray, settings applied)");
+    readonly Toggle _autostart = Chk("Start with Windows (in the tray, settings applied)");
     readonly Label _ac = Lbl("", dim: true);
+    // pages
+    readonly Panel _pages = new() { Dock = DockStyle.Fill, BackColor = Back };
+    readonly Dictionary<string, (NavButton nav, Panel page)> _nav = new();
 
     public MainForm(bool startInTray)
     {
         _anim = new Animator(_s);
         Text = "ROG Control — Strix SCAR 18";
-        BackColor = Back; ForeColor = Theme.Text; Font = Body;
+        Dress(this);
+        AutoScaleMode = AutoScaleMode.None;
         var wa = Screen.PrimaryScreen!.WorkingArea; // sizes scale with the display, capped to the screen
-        ClientSize = new Size(Math.Min(Theme.S(1180), wa.Width * 95 / 100), Math.Min(Theme.S(760), wa.Height * 92 / 100));
-        MinimumSize = new Size(Math.Min(Theme.S(1000), wa.Width * 9 / 10), Math.Min(Theme.S(680), wa.Height * 9 / 10));
+        ClientSize = new Size(Math.Min(S(1240), wa.Width * 95 / 100), Math.Min(S(780), wa.Height * 92 / 100));
+        MinimumSize = new Size(Math.Min(S(1000), wa.Width * 9 / 10), Math.Min(S(640), wa.Height * 9 / 10));
         StartPosition = FormStartPosition.CenterScreen;
-        Icon = SystemIcons.Application;
+        Icon = AppIcon();
 
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, Padding = new Padding(8), BackColor = Back };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 52));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
-
-        // ---- Performance and monitor
-        var perf = MakeCard(grid, "Performance", 0, 0);
+        // ---- Performance
+        var perf = Page("perf", "", "Performance", "How hard the CPU and GPU may run, and how loud the fans get.");
+        var modes = CardIn(perf, "Operating mode", 0, 1, colSpan: 2);
         var row = Row();
-        foreach (var (name, v) in new[] { ("Silent", 2), ("Balanced", 0), ("Turbo", 1) })
+        foreach (var (name, v, what) in new[] { ("Silent", 2, "Quiet fans, lower power"), ("Balanced", 0, "Everyday use"), ("Turbo", 1, "Full power, fans loud") })
         {
-            var b = Btn(name, (_, _) => SetPerf(v), 96);
+            var b = Btn($"{name.ToUpperInvariant()}\n{what}", (_, _) => SetPerf(v), 190, 74);
+            b.Font = Theme.Nav;
             _perf[v] = b; row.Controls.Add(b);
         }
-        perf.Controls.Add(row);
-        perf.Controls.Add(_perfNow);
-        perf.Controls.Add(Lbl(" "));
-        perf.Controls.Add(Row(Lbl("CPU", dim: true), _cpuT, Lbl("    GPU", dim: true), _gpuT));
-        perf.Controls.Add(_fans);
+        modes.Controls.Add(row);
+        modes.Controls.Add(_perfNow);
+        modes.Controls.Add(Lbl("Also in the tray menu: right-click the icon by the clock.", dim: true));
 
         // ---- GPU
-        var gpu = MakeCard(grid, "GPU", 1, 0);
+        var gpuP = Page("gpu", "", "Graphics", "Which GPU runs, and which one drives the built-in panel.");
+        var gpu = CardIn(gpuP, "GPU mode", 0, 1, colSpan: 2);
         gpu.Controls.Add(_gpuNow);
-        _eco = Btn("Eco", (_, _) => GpuEco(), 96);
-        _std = Btn("Standard", (_, _) => GpuStandard(), 96);
-        _ult = Btn("Ultimate", (_, _) => GpuUltimate(), 96);
+        _eco = Btn("ECO\nNVIDIA GPU off, longest battery", (_, _) => GpuEco(), 230, 74);
+        _std = Btn("STANDARD\nHybrid; NVIDIA wakes when needed", (_, _) => GpuStandard(), 230, 74);
+        _ult = Btn("ULTIMATE\nNVIDIA drives the panel (MUX)", (_, _) => GpuUltimate(), 230, 74);
+        foreach (var b in new[] { _eco, _std, _ult }) b.Font = Theme.Nav;
         gpu.Controls.Add(Row(_eco, _std, _ult));
-        gpu.Controls.Add(Lbl("Eco: NVIDIA GPU off, longest battery.\nStandard: hybrid; the NVIDIA GPU wakes when needed.\nUltimate: NVIDIA GPU drives the panel directly (MUX).\nSwitching to or from Ultimate needs a restart.", dim: true));
+        gpu.Controls.Add(Lbl("Switching to or from Ultimate changes the display MUX and takes effect after a restart.", dim: true));
 
         // ---- Display
-        var disp = MakeCard(grid, "Display", 1, 1);
-        disp.Controls.Add(Row(Lbl("Refresh rate", dim: true), _hz, Btn("Apply", (_, _) => SetHz())));
+        var dispP = Page("display", "", "Display", "The built-in panel.");
+        var disp = CardIn(dispP, "Panel", 0, 1);
+        disp.Controls.Add(Row(Field("Refresh rate"), _hz, Primary("Apply", (_, _) => SetHz())));
+        disp.Controls.Add(Row(Field("Mini LED"), _miniLed));
         disp.Controls.Add(_overdrive);
         _overdrive.CheckedChanged += (_, _) => { if (!_loading) Report(_acpi.Set(AtkAcpi.PanelOverdrive, _overdrive.Checked ? 1 : 0), "Panel overdrive"); };
-        disp.Controls.Add(Row(Lbl("Mini LED", dim: true), _miniLed));
         _miniLed.SelectedIndexChanged += (_, _) => { if (!_loading) Report(_acpi.Set(AtkAcpi.MiniLed, _miniLed.SelectedIndex), "Mini LED"); };
-        disp.Controls.Add(_bootSound);
-        _bootSound.CheckedChanged += (_, _) => { if (!_loading) Report(_acpi.Set(AtkAcpi.BootSound, _bootSound.Checked ? 1 : 0), "Boot sound"); };
 
-        // ---- Battery and system
-        var batt = MakeCard(grid, "Battery and system", 0, 1);
-        batt.Controls.Add(Row(Lbl("Charge limit", dim: true), _limitNow));
-        _limit.Scroll += (_, _) => { _limit.Value = (int)Math.Round(_limit.Value / 5.0) * 5; _limitNow.Text = $"{_limit.Value}%"; };
-        batt.Controls.Add(Row(_limit, Btn("Apply", (_, _) => SetLimit(_limit.Value))));
-        batt.Controls.Add(Row(Btn("60%", (_, _) => SetLimit(60)), Btn("80%", (_, _) => SetLimit(80)), Btn("100%", (_, _) => SetLimit(100))));
-        batt.Controls.Add(Lbl(" "));
-        batt.Controls.Add(_autostart);
-        _autostart.CheckedChanged += (_, _) => { if (!_loading) SetAutostart(_autostart.Checked); };
-        batt.Controls.Add(Row(_ac));
-        batt.Controls.Add(Btn("Restore Armoury Crate…", (_, _) => RestoreArmouryCrate()));
+        // ---- Battery
+        var battP = Page("battery", "", "Battery", "Stop charging early to slow the battery's wear when the laptop is mostly plugged in.");
+        var batt = CardIn(battP, "Charge limit", 0, 1, colSpan: 2);
+        batt.Controls.Add(_limitNow);
+        _limit.Scroll += (_, _) => _limitNow.Text = $"{_limit.Value}%";
+        batt.Controls.Add(Row(Lbl("40%", dim: true), _limit, Lbl("100%", dim: true)));
+        batt.Controls.Add(Row(Primary("Apply", (_, _) => SetLimit(_limit.Value), 96), Btn("60%", (_, _) => SetLimit(60), 64), Btn("80%", (_, _) => SetLimit(80), 64), Btn("100%", (_, _) => SetLimit(100), 64)));
+        batt.Controls.Add(Lbl("60–80% suits a laptop that lives on the charger; 100% before a day away from it.", dim: true));
 
         // ---- Lighting
-        var light = MakeCard(grid, "Keyboard and light bar", 2, 0, rowSpan: 2);
-        _c1 = Btn("Colour 1", (_, _) => PickColour(1), 96);
-        _c2 = Btn("Colour 2", (_, _) => PickColour(2), 96);
-        light.Controls.Add(Row(Lbl("Effect", dim: true), _mode, Lbl("Speed", dim: true), _speed));
-        light.Controls.Add(Row(_c1, _c2, Btn("Apply effect", (_, _) => ApplyEffect())));
-        light.Controls.Add(Row(Btn("Lights on (reset)", (_, _) => LightsOn()), Lbl("all lights allowed, full brightness, this effect", dim: true)));
-        light.Controls.Add(Row(Lbl("Brightness", dim: true), _bright));
+        var lightP = Page("lighting", "", "Lighting", "Keyboard, light bar and logo.");
+        var fx = CardIn(lightP, "Firmware effect", 0, 1);
+        fx.Controls.Add(Lbl("Runs on the keyboard itself: no CPU, and it keeps\ngoing when this app is closed.", dim: true));
+        fx.Controls.Add(Row(Field("Effect"), _mode));
+        fx.Controls.Add(Row(Field("Speed"), _speed));
+        _c1 = Btn("Colour 1", (_, _) => PickColour(1), 100);
+        _c2 = Btn("Colour 2", (_, _) => PickColour(2), 100);
+        fx.Controls.Add(Row(Field("Colours"), _c1, _c2));
+        fx.Controls.Add(Row(Field(""), Primary("Apply effect", (_, _) => ApplyEffect(), 140)));
+        fx.Controls.Add(Row(Field("Brightness"), Lbl("Off", dim: true), _bright, Lbl("High", dim: true)));
         _bright.Scroll += (_, _) => SetBrightness(_bright.Value);
-        light.Controls.Add(Lbl(" "));
-        light.Controls.Add(Lbl("Lights on in each state", font: Theme.Title));
-        var pg = new TableLayoutPanel { ColumnCount = 5, RowCount = 5, AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0, 4, 0, 4) };
+        fx.Controls.Add(Row(Field(""), Btn("Lights on (reset)", (_, _) => LightsOn())));
+        fx.Controls.Add(Lbl("Reset: every light allowed in every state, full brightness, this effect.", dim: true));
+
+        var pk = CardIn(lightP, "Per-key colours", 1, 1);
+        pk.Controls.Add(Lbl("Paint each key and the light bar, and add movement:\nCloud, Swirl, Rainbow sweep, Colour wave, Breathe, Bar chase.", dim: true));
+        pk.Controls.Add(Primary("Open per-key editor…", (_, _) => OpenPerKey(), 200));
+        pk.Controls.Add(_perKeyNow);
+        pk.Controls.Add(Lbl("Movement is drawn by this app at 30 frames a second\n(about 0.2% of the CPU). Choosing a firmware effect\nswitches per-key colours off; the editor switches them on.", dim: true));
+
+        var pw = CardIn(lightP, "Lights in each power state", 0, 2, colSpan: 2);
+        var pg = new TableLayoutPanel { ColumnCount = 5, RowCount = 5, AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0, S(2), 0, S(6)) };
         string[] states = { "Boot", "Awake", "Sleep", "Shutdown" }, zones = { "Keyboard", "Light bar", "Logo", "Rear" };
         pg.Controls.Add(Lbl(""), 0, 0);
-        for (int c = 0; c < 4; c++) pg.Controls.Add(Lbl(states[c], dim: true), c + 1, 0);
+        for (int c = 0; c < 4; c++) { var h = Lbl(states[c].ToUpperInvariant(), dim: true, font: Caps); h.Margin = new Padding(S(18), S(4), S(18), S(4)); pg.Controls.Add(h, c + 1, 0); }
         for (int z = 0; z < 4; z++)
         {
-            pg.Controls.Add(Lbl(zones[z]), 0, z + 1);
-            for (int c = 0; c < 4; c++) { _power[z, c] = new CheckBox { AutoSize = true, Margin = new Padding(14, 3, 10, 3) }; pg.Controls.Add(_power[z, c], c + 1, z + 1); }
+            var zl = Lbl(zones[z]); zl.Margin = new Padding(0, S(6), S(24), S(6));
+            pg.Controls.Add(zl, 0, z + 1);
+            for (int c = 0; c < 4; c++) { _power[z, c] = new Toggle { Margin = new Padding(S(18), S(4), S(18), S(4)) }; pg.Controls.Add(_power[z, c], c + 1, z + 1); }
         }
-        light.Controls.Add(pg);
-        light.Controls.Add(Btn("Apply power states", (_, _) => ApplyPower()));
-        light.Controls.Add(Lbl(" "));
-        light.Controls.Add(Lbl("Per-key colours", font: Theme.Title));
-        light.Controls.Add(Row(Btn("Per-key colours…", (_, _) => OpenPerKey()), _perKeyNow));
+        pw.Controls.Add(pg);
+        pw.Controls.Add(Primary("Apply power states", (_, _) => ApplyPower(), 170));
+        pw.Controls.Add(Lbl("On this laptop Windows sleep turns every light off whatever is set here. Closing the lid (set to do nothing)\nuses the Sleep column: with the light bar's Sleep on, the bar, logo and lid panel pulse and per-key colours stop.", dim: true));
 
-        Controls.Add(grid);
-        var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Theme.Card, Padding = new Padding(12, 5, 12, 0) };
+        // ---- System
+        var sysP = Page("system", "", "System", "Start-up, sounds, and Armoury Crate.");
+        var start = CardIn(sysP, "Start-up", 0, 1);
+        start.Controls.Add(_autostart);
+        _autostart.CheckedChanged += (_, _) => { if (!_loading) SetAutostart(_autostart.Checked); };
+        start.Controls.Add(_bootSound);
+        _bootSound.CheckedChanged += (_, _) => { if (!_loading) Report(_acpi.Set(AtkAcpi.BootSound, _bootSound.Checked ? 1 : 0), "Boot sound"); };
+        var acC = CardIn(sysP, "Armoury Crate", 1, 1);
+        acC.Controls.Add(_ac);
+        acC.Controls.Add(Btn("Restore Armoury Crate…", (_, _) => RestoreArmouryCrate()));
+        var about = CardIn(sysP, "About", 0, 2, colSpan: 2);
+        about.Controls.Add(Lbl($"ROG Control {Application.ProductVersion.Split('+')[0]}  ·  not made or endorsed by ASUS  ·  GPL-3.0", dim: true));
+        about.Controls.Add(Row(Btn("Open log folder", (_, _) => OpenLogFolder()), Btn("Settings folder", (_, _) => OpenSettingsFolder())));
+
+        // ---- Frame: status strip on top, sidebar on the left, the page, a status line at the bottom.
+        var side = new Panel { Dock = DockStyle.Left, Width = S(210), BackColor = Side, Padding = new Padding(0, S(12), 0, 0) };
+        side.Paint += (_, e) => { using var p = new Pen(Edge); e.Graphics.DrawLine(p, side.Width - 1, 0, side.Width - 1, side.Height); };
+        foreach (var key in new[] { "system", "lighting", "battery", "display", "gpu", "perf" }) side.Controls.Add(_nav[key].nav); // Dock=Top stacks in reverse
+
+        var strip = new Panel { Dock = DockStyle.Top, Height = S(80), BackColor = Side };
+        strip.Paint += (_, e) => PaintStrip(e.Graphics, strip);
+        var tiles = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Side, WrapContents = false, Padding = new Padding(S(6), 0, 0, 0) };
+        tiles.Controls.AddRange(new Control[] { _tCpu, _tGpu, _tCpuFan, _tGpuFan, _tMidFan, _tMode, _tGpuMode, _tCharge });
+        var brand = new Panel { Dock = DockStyle.Left, Width = S(210), BackColor = Side };
+        brand.Paint += (_, e) => PaintBrand(e.Graphics);
+        strip.Controls.Add(tiles);
+        strip.Controls.Add(brand);
+        strip.Resize += (_, _) => strip.Invalidate();
+
+        var foot = new Panel { Dock = DockStyle.Bottom, Height = S(30), BackColor = Side, Padding = new Padding(S(14), S(6), S(14), 0) };
+        foot.Paint += (_, e) => { using var p = new Pen(Edge); e.Graphics.DrawLine(p, 0, 0, foot.Width, 0); };
+        _status.Text = "Ready";
         foot.Controls.Add(_status);
+
+        Controls.Add(_pages);
+        Controls.Add(side);
         Controls.Add(foot);
+        Controls.Add(strip);
+        ShowPage(_nav.ContainsKey(_s.Page ?? "") ? _s.Page! : "lighting");
 
         _tray.Icon = Icon; _tray.Text = "ROG Control"; _tray.Visible = true;
         _tray.DoubleClick += (_, _) => ShowFromTray();
-        _tray.ContextMenuStrip = new ContextMenuStrip();
+        _tray.ContextMenuStrip = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors()), BackColor = Theme.Card, ForeColor = Theme.Text, Font = Body };
         foreach (var (name, v) in new[] { ("Silent", 2), ("Balanced", 0), ("Turbo", 1) })
             _tray.ContextMenuStrip.Items.Add(name, null, (_, _) => SetPerf(v));
         _tray.ContextMenuStrip.Items.Add("-");
         _tray.ContextMenuStrip.Items.Add("Open", null, (_, _) => ShowFromTray());
         _tray.ContextMenuStrip.Items.Add("Quit", null, (_, _) => { _quit = true; Close(); });
+        foreach (ToolStripItem i in _tray.ContextMenuStrip.Items) i.ForeColor = Theme.Text;
 
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
         {
@@ -170,6 +212,55 @@ public sealed class MainForm : Form
         else if (Environment.GetCommandLineArgs().Contains("--perkey")) Shown += (_, _) => OpenPerKey();
         _tick.Start();
     }
+
+    /// <summary>A page: heading, a line under it, and a two-column grid of cards from row 1 down.</summary>
+    TableLayoutPanel Page(string key, string glyph, string title, string sub)
+    {
+        var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Back, Padding = new Padding(S(20), S(16), S(20), S(16)), Visible = false };
+        DarkScroll(page);
+        var grid = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, BackColor = Back };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var head = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, BackColor = Back, Margin = new Padding(S(8), 0, 0, S(8)) };
+        var h = Lbl(title, font: Head); h.Margin = Padding.Empty;
+        head.Controls.Add(h);
+        head.Controls.Add(Lbl(sub, dim: true));
+        grid.Controls.Add(head, 0, 0);
+        grid.SetColumnSpan(head, 2);
+        page.Controls.Add(grid);
+        _pages.Controls.Add(page);
+        var nav = new NavButton(glyph, title);
+        nav.Click += (_, _) => ShowPage(key);
+        _nav[key] = (nav, page);
+        return grid;
+    }
+
+    void ShowPage(string key)
+    {
+        foreach (var (k, (nav, page)) in _nav) { nav.Selected = k == key; page.Visible = k == key; }
+        if (_s.Page != key) { _s.Page = key; _s.Save(); }
+    }
+
+    void PaintBrand(Graphics g)
+    {
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int x = S(18), y = S(20);
+        using var red = new SolidBrush(Accent);
+        g.FillPolygon(red, new PointF[] { new(x, y + S(30)), new(x + S(13), y + S(8)), new(x + S(22), y + S(8)), new(x + S(9), y + S(30)) });
+        g.FillPolygon(red, new PointF[] { new(x + S(13), y + S(30)), new(x + S(17), y + S(24)), new(x + S(25), y + S(24)), new(x + S(21), y + S(30)) });
+        TextRenderer.DrawText(g, "ROG CONTROL", Theme.Title, new Point(x + S(34), y + S(2)), Theme.Text, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, "STRIX SCAR 18", Caps, new Point(x + S(35), y + S(24)), Dim, TextFormatFlags.NoPrefix);
+    }
+
+    static void PaintStrip(Graphics g, Control strip)
+    {
+        int y = strip.Height - S(2);
+        using var line = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, y, Math.Max(1, strip.Width), S(2)), Accent, Color.FromArgb(0, Accent), System.Drawing.Drawing2D.LinearGradientMode.Horizontal);
+        g.FillRectangle(line, 0, y, strip.Width, S(2));
+    }
+
+    static void OpenLogFolder() => Process.Start("explorer.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RogControl"));
+    static void OpenSettingsFolder() => Process.Start("explorer.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RogControl"));
 
     bool _loading, _quit;
     PerKeyForm? _perKey;
@@ -238,6 +329,7 @@ public sealed class MainForm : Form
 
         _limit.Value = Math.Clamp(_s.BatteryLimit ?? 100, 40, 100);
         _limitNow.Text = _s.BatteryLimit is { } bl ? $"{bl}%" : "not set here";
+        if (_s.BatteryLimit is { } bl2) _tCharge.Set($"{bl2}", "%"); else _tCharge.Set("—");
 
         _mode.SelectedItem = _s.AuraMode ?? AuraMode.Static;
         _speed.SelectedItem = _s.AuraSpeed;
@@ -310,11 +402,12 @@ public sealed class MainForm : Form
 
     void Poll()
     {
+        static Color Heat(int t) => t >= 90 ? Accent : t >= 75 ? Warn : Theme.Text;
         var ct = _acpi.Get(AtkAcpi.TempCpu); var gt = _acpi.Get(AtkAcpi.TempGpu);
-        _cpuT.Text = ct is > 0 ? $"{ct}°C" : "—";
-        _gpuT.Text = gt is > 0 ? $"{gt}°C" : "—";
-        string Fan(uint id) => _acpi.Get(id) is { } f ? $"{f * 100:N0} rpm" : "n/a";
-        _fans.Text = $"Fans   CPU {Fan(AtkAcpi.CpuFan)}   GPU {Fan(AtkAcpi.GpuFan)}   Mid {Fan(AtkAcpi.MidFan)}";
+        if (ct is > 0) _tCpu.Set($"{ct}", "°C", Heat((int)ct)); else _tCpu.Set("—");
+        if (gt is > 0) _tGpu.Set($"{gt}", "°C", Heat((int)gt)); else _tGpu.Set("—");
+        void Fan(StatTile t, uint id) { if (_acpi.Get(id) is { } f) t.Set($"{f * 100:N0}", "rpm", f == 0 ? Dim : Theme.Text); else t.Set("n/a", "", Dim); }
+        Fan(_tCpuFan, AtkAcpi.CpuFan); Fan(_tGpuFan, AtkAcpi.GpuFan); Fan(_tMidFan, AtkAcpi.MidFan);
     }
 
     // ------------------------------------------------------------------ performance
@@ -331,6 +424,7 @@ public sealed class MainForm : Form
     {
         var now = _acpi.Get(AtkAcpi.PerformanceMode);
         foreach (var (v, b) in _perf) Selected(b, now == v);
+        _tMode.Set(now switch { 0 => "Balanced", 1 => "Turbo", 2 => "Silent", null => "—", _ => $"Mode {now}" }, "", now == 1 ? Accent : Theme.Text);
         _perfNow.Text = now switch
         {
             0 or 1 or 2 => "",
@@ -346,6 +440,7 @@ public sealed class MainForm : Form
         var mux = _acpi.Get(AtkAcpi.GpuMux); var eco = _acpi.Get(AtkAcpi.GpuEco);
         string mode = mux == 0 ? "Ultimate" : eco == 1 ? "Eco" : mux == 1 ? "Standard" : "unknown";
         _gpuNow.Text = $"Now: {mode}" + (_muxPending ? "  (restart pending)" : "");
+        _tGpuMode.Set(mode == "unknown" ? "—" : mode, _muxPending ? "restart" : "", mode == "Ultimate" ? Accent : Theme.Text);
         Selected(_eco, mode == "Eco"); Selected(_std, mode == "Standard"); Selected(_ult, mode == "Ultimate");
         _eco.Enabled = mux == 1 && !_muxPending; // Eco needs the hybrid path
     }
@@ -394,7 +489,7 @@ public sealed class MainForm : Form
     void SetLimit(int v)
     {
         bool ok = _acpi.Set(AtkAcpi.BatteryLimit, v);
-        if (ok) { _s.BatteryLimit = v; _s.Save(); _limit.Value = v; _limitNow.Text = $"{v}%"; }
+        if (ok) { _s.BatteryLimit = v; _s.Save(); _limit.Value = v; _limitNow.Text = $"{v}%"; _tCharge.Set($"{v}", "%"); }
         Report(ok, $"Charge limit {v}%");
     }
 
@@ -402,10 +497,9 @@ public sealed class MainForm : Form
 
     void PaintColours()
     {
-        _c1.BackColor = Color.FromArgb(_s.AuraColor1); _c1.ForeColor = Contrast(_c1.BackColor);
-        _c2.BackColor = Color.FromArgb(_s.AuraColor2); _c2.ForeColor = Contrast(_c2.BackColor);
+        _c1.BackColor = Color.FromArgb(_s.AuraColor1); _c1.ForeColor = Contrast(_c1.BackColor); _c1.Invalidate();
+        _c2.BackColor = Color.FromArgb(_s.AuraColor2); _c2.ForeColor = Contrast(_c2.BackColor); _c2.Invalidate();
     }
-    static Color Contrast(Color c) => c.R * 0.3 + c.G * 0.59 + c.B * 0.11 > 140 ? Color.Black : Color.White;
 
     void PickColour(int which)
     {
