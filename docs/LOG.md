@@ -187,7 +187,7 @@ Added at the same time:
 
 ## Not yet checked
 
-- Shutdown lighting bits, and the logo and rear bytes.
+- Shutdown lighting bits (tried 2026-12-24, no effect seen), and the logo and rear bytes.
 - Performance mode 3 and the names of the Mini LED modes.
 
 ## 2026-12-23
@@ -224,3 +224,36 @@ AniMe Studio's editor was then ported into the app as the AniMe Vision page and 
 - The ASUS firmware's GPU temperature (0x00120097) reads 0 on this laptop, so the strip's GPU tile showed "—". The app now reads the GPU from NVML (`nvml.dll`, installed by the NVIDIA driver; what `nvidia-smi` reads): temperature, power, clock, VRAM clock, load and VRAM used, on a new NVIDIA GPU card on the Graphics page, and the strip's GPU temperature.
 - Matches the NVIDIA app (57 °C, about 102 W, 2782 MHz, 14101 MHz, 78%). NVML has no GPU voltage; NVIDIA keeps that to its private NvAPI.
 - Asking NVML wakes a sleeping hybrid GPU, so: never read in Eco; always in Ultimate; in Standard only while the window is open, and the driver handle is closed otherwise.
+
+## 2026-12-24
+
+### Fixes
+
+- **Opening the window from the tray** could leave it minimised with no taskbar button, so it looked
+  as if the app had crashed. Changing ShowInTaskbar rebuilds the window, and every rebuild while
+  minimised or hidden went wrong. The taskbar button is no longer switched: minimise and close hide
+  the window, the tray restores it, and `--tray` starts it hidden.
+- **Breathe** dimmed in a straight line down to 8% power, which looked like a hard dip near off on
+  every breath. It now swings in perceived brightness, from 40% to full, through a 2.2 gamma.
+- **Keys painted off lit up** as soon as a movement was chosen: cloud, swirl and rainbow make their own
+  colour for every key, and wave and chase pass a colour over all of them. Off now stays off under
+  every movement, unless nothing at all is painted.
+- **The light bar blinked every two seconds** while a movement ran. The stream resent the keyboard's
+  start-up and per-key mode switch on that timer (added 2026-12-22, above). It is now sent with the
+  first frame, and again when the lid opens (the lid-switch power-setting notification) or the screen
+  unlocks. Opening the lid also puts still per-key colours back.
+
+### Power off and on
+
+Shutdown lighting was turned on for the keys (`0x80`) and the light bar (`0x10`) for this test.
+
+| Test | Lights while off | After sign-in |
+|---|---|---|
+| Shut down (Fast Startup on, so Windows hibernates: Kernel-Power 42) | every light dark, the laptop fully off | app started from the sign-in entry in the tray; movement and lid animation running |
+| Restart (full boot) | keys, light bar and lid stayed lit through the restart | the same |
+
+- Both times the power plans (lid does nothing, no sleep or hibernate timeouts), the ASUS services,
+  the sign-in entry and the app's settings were unchanged, and the log showed no failures.
+- The shutdown bits made no visible difference when the laptop was off. Lights staying on through a
+  restart does not prove them either: a restart may never take power from the keyboard. Still
+  unconfirmed. They were turned back off after the test.
