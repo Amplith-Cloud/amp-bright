@@ -176,7 +176,16 @@ sealed class Animator : IDisposable
                 Array.Copy(b, o, o.Length);
                 break;
         }
+
+        // A key painted off stays off whatever the movement: the patterns that make their own colours
+        // (cloud, swirl, rainbow) and the ones that pass a colour over the keys (wave, chase) lit them.
+        // Unless nothing is painted at all: then the movement shows on the whole keyboard.
+        bool any = false;
+        for (int i = 0; i < b.Length && !any; i++) any = !IsOff(b[i]);
+        if (any) for (int i = 0; i < o.Length; i++) if (IsOff(b[i])) o[i] = Color.Black;
     }
+
+    static bool IsOff(Color c) => c.R == 0 && c.G == 0 && c.B == 0;
 
     /// <summary>Position along the chosen direction: 1 unit = one sweep across the laptop.</summary>
     static double Along((float x, float y) p, AnimDirection d, float w, float h, float cx, float cy) => d switch
