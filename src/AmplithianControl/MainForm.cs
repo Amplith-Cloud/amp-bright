@@ -214,7 +214,7 @@ public sealed class MainForm : Form
         {
             Log.Write($"session: {e.Reason}");
             if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _anim.Paused = _lid.Paused = true;
-            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) _anim.Paused = _lid.Paused = false;
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) { _anim.Paused = _lid.Paused = false; _anim.Resync(); }
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Log.Write("display settings changed");
         _tick.Tick += (_, _) => { Poll(); KeepAnimating(); KeepLid(); };
@@ -310,6 +310,38 @@ public sealed class MainForm : Form
         if (_hideAtStart) { _hideAtStart = false; if (!IsHandleCreated) CreateHandle(); value = false; }
         base.SetVisibleCore(value);
     }
+
+    // Lid opened: the firmware may have run its own sleep lighting while it was shut, which takes the
+    // keyboard out of per-key mode. Switch it back then, not on a timer (that blinked the light bar).
+    static readonly Guid LidSwitch = new("BA3E0F4D-B817-4094-A2D1-D56379E6A0F3");
+    IntPtr _lidNote;
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        var g = LidSwitch;
+        _lidNote = RegisterPowerSettingNotification(Handle, ref g, 0);
+    }
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0218 /* WM_POWERBROADCAST */ && (int)m.WParam == 0x8013 /* PBT_POWERSETTINGCHANGE */ && m.LParam != IntPtr.Zero)
+        {
+            var g = System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(m.LParam);
+            if (g == LidSwitch)
+            {
+                int open = System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 20); // after the GUID and DataLength
+                Log.Write($"lid switch: {(open != 0 ? "open" : "closed")}");
+                if (open != 0) LidOpened();
+            }
+        }
+        base.WndProc(ref m);
+    }
+    void LidOpened()
+    {
+        if (!_s.PerKeyActive) return;
+        if (_anim.Running) _anim.Resync();
+        else if (_s.Animation == AnimKind.None && _perKey is not { IsDisposed: false } && _s.PerKey() is { } pk) Aura.SetDirect(pk);
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid g, int flags);
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {

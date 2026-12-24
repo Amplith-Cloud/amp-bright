@@ -70,6 +70,10 @@ sealed class Animator : IDisposable
         set { if (_paused != value) Log.Write(value ? "animation paused" : "animation resumed"); _paused = value; }
     }
 
+    /// <summary>The firmware may have left per-key mode (lid opened, screen unlocked): switch it back.</summary>
+    public void Resync() => _resync = true;
+    volatile bool _resync;
+
     void Loop(int gen)
     {
         try { Run(gen); }
@@ -86,6 +90,7 @@ sealed class Animator : IDisposable
         while (_run && gen == _gen)
         {
             if (_paused) { Thread.Sleep(200); continue; }
+            if (_resync) { _resync = false; stream.Resync(); }
             Render(clock.Elapsed.TotalSeconds, frame);
             if (!stream.Frame(frame)) Thread.Sleep(1000); // keyboard not there: try again in a second
             next += 1000 / Fps;

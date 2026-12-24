@@ -140,14 +140,18 @@ public static class Aura
 
     /// <summary>
     /// Per-key frames many times a second (animation): the collection stays open. If a write fails
-    /// (device gone, sleep), the next frame reopens it. The mode switch is sent again every two
-    /// seconds: the firmware can leave per-key mode on its own (closing the lid with sleep lighting
-    /// on starts its pulse), and frames sent outside per-key mode are ignored without an error.
+    /// (device gone, sleep), the next frame reopens it. The mode switch goes with the first frame and
+    /// again only when asked (Resync): the firmware can leave per-key mode on its own (closing the
+    /// lid with sleep lighting on starts its pulse), and frames sent outside per-key mode are ignored
+    /// without an error. It used to be sent every two seconds, and each one blinked the light bar.
     /// </summary>
     public sealed class DirectStream : IDisposable
     {
         Hid.Writer? _w;
-        long _modeAt;
+        volatile bool _needMode = true;
+
+        /// <summary>Send the mode switch again with the next frame.</summary>
+        public void Resync() => _needMode = true;
 
         public bool Frame(IReadOnlyList<Color> leds)
         {
@@ -155,13 +159,12 @@ public static class Aura
             {
                 var d = Devices().FirstOrDefault();
                 if (d == null || (_w = Hid.Writer.Open(d)) == null) return false;
-                _modeAt = 0;
+                _needMode = true;
             }
-            long now = Environment.TickCount64;
-            if (now - _modeAt >= 2000)
+            if (_needMode)
             {
+                _needMode = false;
                 foreach (var r in Init().Append(new byte[] { Id, 0xBC })) _w.Send(r);
-                _modeAt = now;
             }
             bool ok = true;
             foreach (var r in DirectFrame(leds)) ok &= _w.Send(r);
