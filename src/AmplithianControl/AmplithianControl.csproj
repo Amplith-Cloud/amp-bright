@@ -10,7 +10,7 @@
     <AssemblyName>AmplithianControl</AssemblyName>
     <RootNamespace>AmplithianControl</RootNamespace>
     <Product>Amplithian Control</Product>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Company>Amplithian AI (Applied Intelligence) Studios LLC</Company>
     <Copyright>Copyright (C) 2026 Amplithian AI (Applied Intelligence) Studios LLC. GPL-3.0-or-later.</Copyright>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
