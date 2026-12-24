@@ -223,8 +223,8 @@ public sealed class MainForm : Form
         // Saved settings go to the laptop on every start, not only at sign-in: started any other way
         // (after an update, or by hand) the keyboard otherwise kept the old copy's last frame, frozen.
         ApplySaved();
-        if (startInTray) { WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
-        else if (Environment.GetCommandLineArgs().Contains("--perkey")) Shown += (_, _) => OpenPerKey();
+        _hideAtStart = startInTray;
+        if (!startInTray && Environment.GetCommandLineArgs().Contains("--perkey")) Shown += (_, _) => OpenPerKey();
         _tick.Start();
     }
 
@@ -293,18 +293,23 @@ public sealed class MainForm : Form
     readonly Radio _usePk = new() { Text = "Per-key colours", Font = Theme.Nav, ForeColor = Theme.Text, Margin = new Padding(0, S(4), S(12), S(4)) };
     CardPanel? _fxCard, _pkCard;
 
+    // Minimise = tray, by hiding the window. The taskbar button is never switched off: changing
+    // ShowInTaskbar rebuilds the window, and every rebuild while minimised or hidden went wrong
+    // (a stack overflow once, then a window left minimised with no button, so it looked gone).
+    // A hidden window has no taskbar button anyway.
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        // Minimise = tray. Not while the window is being rebuilt: changing ShowInTaskbar rebuilds it,
-        // the rebuild raises Resize while still minimised, and setting ShowInTaskbar there rebuilt it
-        // again, without end (the stack overflow seen when opening the window from the tray).
-        if (_toTray || RecreatingHandle || WindowState != FormWindowState.Minimized || !Visible) return;
-        _toTray = true;
-        try { Hide(); ShowInTaskbar = false; }
-        finally { _toTray = false; }
+        if (WindowState == FormWindowState.Minimized && Visible && !_restoring) BeginInvoke(Hide);
     }
-    bool _toTray;
+    bool _restoring, _hideAtStart;
+
+    // Started with --tray: the window is made but not shown until the tray asks for it.
+    protected override void SetVisibleCore(bool value)
+    {
+        if (_hideAtStart) { _hideAtStart = false; if (!IsHandleCreated) CreateHandle(); value = false; }
+        base.SetVisibleCore(value);
+    }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -316,24 +321,21 @@ public sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
-    // Restore first, then the taskbar button, then show: the rebuild ShowInTaskbar causes then
-    // happens while the window is neither minimised nor visible, so OnResize leaves it alone.
     void ShowFromTray()
     {
-        _toTray = true;
-        try { WindowState = FormWindowState.Normal; ShowInTaskbar = true; }
-        finally { _toTray = false; }
-        Show();
-        // Setting WindowState while hidden only stores it; if Windows still has the window minimised,
-        // Show() brings it back minimised (it flashed up and dropped to the taskbar). Restore it outright.
-        if (IsIconic(Handle))
+        _restoring = true;
+        try
         {
-            _toTray = true;
-            try { ShowWindow(Handle, 9 /* SW_RESTORE */); WindowState = FormWindowState.Normal; }
-            finally { _toTray = false; }
+            Show();
+            // A window hidden while minimised comes back minimised: restore it outright.
+            if (IsIconic(Handle)) ShowWindow(Handle, 9 /* SW_RESTORE */);
+            WindowState = FormWindowState.Normal;
         }
+        finally { _restoring = false; }
         Activate();
+        SetForegroundWindow(Handle);
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
 
