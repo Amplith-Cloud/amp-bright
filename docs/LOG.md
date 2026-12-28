@@ -257,3 +257,12 @@ Shutdown lighting was turned on for the keys (`0x80`) and the light bar (`0x10`)
 - The shutdown bits made no visible difference when the laptop was off. Lights staying on through a
   restart does not prove them either: a restart may never take power from the keyboard. Still
   unconfirmed. They were turned back off after the test.
+
+## 2026-12-28: lights went dark (bug, open)
+
+Reported by the owner. Nothing below was set by hand:
+- In per-key mode (key mapping), the top macro keys M1 to M5 (LEDs 2 to 6) went dark. They were not painted off: the saved per-key colours for them are red and blue, not black.
+- Switching "Keyboard shows" to firmware lit the keyboard. Then the brightness control flip-flopped a few times and went to 0, so the keys, bar and logo went dark. settings.json was saved with `AuraBrightness: 0` at 12:00:34, ten seconds after the app started.
+- The running build was a stale 0.2.0 test build (`publish\`, de68901) opened from Start search, not the installed 0.2.1. It is not yet known whether 0.2.1 has the same bugs.
+- Leads to check: the brightness slider's change handler firing during the radio-card switch, or a firmware read-back while `_loading` is false; the two-second per-key watchdog re-entering per-key against a firmware choice (the flip-flop); per-key frames not reaching LEDs 2 to 6.
+- Done: brightness set back to 3, installed 0.2.1 restarted in the tray, Start menu shortcut added (Install.ps1 still makes none), stale `publish\` deleted.
