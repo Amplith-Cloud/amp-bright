@@ -12,6 +12,7 @@ sealed class LidProject
     public string Name = "Untitled";
     public int Fps = 25;
     public List<byte[]> Frames = new() { Blank() };
+    public LidSections Sections = LidSections.None;
 }
 
 /// <summary>
@@ -73,6 +74,8 @@ static class LidLibrary
             if (p.Frames.Count >= MaxFrames) break;
         }
         if (p.Frames.Count == 0) p.Frames.Add(Blank());
+        if (r.TryGetProperty("sections", out var sec) && sec.ValueKind == JsonValueKind.Object)
+            p.Sections = new LidSections(Int(sec, "pause") ?? LidSections.Unset, Int(sec, "end") ?? LidSections.Unset).Tidy(p.Frames.Count);
         return p;
     }
 
@@ -109,6 +112,15 @@ static class LidLibrary
             w.WriteString("device", DeviceName);
             w.WriteString("name", p.Name);
             w.WriteNumber("fps", Math.Clamp(p.Fps, 1, 50));
+            // Ours, not AniMe Studio's (it ignores them, and drops them if it saves): first frame of each, from 0.
+            var sec = p.Sections.Tidy(p.Frames.Count);
+            if (sec.Any)
+            {
+                w.WriteStartObject("sections");
+                if (sec.Pause != LidSections.Unset) w.WriteNumber("pause", sec.Pause);
+                if (sec.End != LidSections.Unset) w.WriteNumber("end", sec.End);
+                w.WriteEndObject();
+            }
             w.WriteStartArray("frames");
             foreach (var f in p.Frames) w.WriteStringValue(Convert.ToBase64String(f));
             w.WriteEndArray();

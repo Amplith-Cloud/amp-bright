@@ -5,13 +5,14 @@ namespace AmplithianControl.Native;
 /// <summary>
 /// The AniMe Vision lid: 810 white LEDs behind the lid, USB 0B05:193B, HID collection COL02,
 /// feature report 0x5E, 640 bytes. Worked out from Armoury Crate with USBPcap on 2026-12-23 and
-/// confirmed on the lid the same day (row-major test patterns landed where expected).
+/// confirmed on the lid the same day (LED order corrected later, below).
 ///   Init:  5E "ASUS Tech.Inc."   5E C4 01 80   5E C3 01   5E C0 04 03
 ///   Frame: 5E C0 02 01 00 73 02 + buf[0..626]
 ///          5E C0 02 74 02 73 02 + buf[627..1253]
 ///          5E C0 03
-/// buf is 1254 bytes; LED n (1..810) is buf[n], brightness 0..255; buf[0] is unused.
-/// LEDs are numbered row-major over the 68 x 34 (c, r) grid (see LidGeometry.Hw).
+/// buf is 1254 bytes; LED n (0..809) is buf[n], brightness 0..255; the rest is unused.
+/// LEDs run along each physical row, top to bottom: 1, 1, 2, 2 .. 14, 14, then 15 each (LidGeometry.Hw).
+/// Order and start were corrected on 2026-12-31 from a video of the lid.
 /// A still frame stays without refreshing. Nothing is ever written to the keyboard (0B05:19B6).
 /// </summary>
 public static class Lid

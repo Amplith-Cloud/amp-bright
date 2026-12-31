@@ -206,15 +206,15 @@ public sealed class MainForm : Form
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
         {
             Log.Write($"power: {e.Mode}");
-            if (e.Mode == Microsoft.Win32.PowerModes.Suspend) _anim.Paused = _lid.Paused = true;
-            if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(() => { _anim.Paused = false; ApplySavedLighting(); _lid.Reinit(); _lid.Paused = false; });
+            if (e.Mode == Microsoft.Win32.PowerModes.Suspend) _anim.Paused = _lid.Asleep = true;
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume) BeginInvoke(() => { _anim.Paused = false; ApplySavedLighting(); _lid.Reinit(); _lid.Asleep = false; });
         };
         // Animation holds still while the screen is locked: nobody is looking, and it saves power.
         Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) =>
         {
             Log.Write($"session: {e.Reason}");
-            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _anim.Paused = _lid.Paused = true;
-            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) { _anim.Paused = _lid.Paused = false; _anim.Resync(); }
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _anim.Paused = _lid.Locked = true;
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) { _anim.Paused = _lid.Locked = false; _anim.Resync(); }
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Log.Write("display settings changed");
         _tick.Tick += (_, _) => { Poll(); KeepAnimating(); KeepLid(); };
@@ -436,7 +436,7 @@ public sealed class MainForm : Form
         try
         {
             var p = LidLibrary.Load(folder);
-            _lid.Play(p.Frames, p.Fps, folder);
+            _lid.Play(p.Frames, p.Fps, folder, p.Sections);
             Log.Write($"lid: start-up animation {p.Name}");
         }
         catch (Exception e) { Log.Write($"lid: start-up animation {folder} not loaded: {e.Message}"); }

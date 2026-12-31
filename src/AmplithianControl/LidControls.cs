@@ -146,6 +146,9 @@ sealed class LidView : Control
 sealed class LidTimeline : Control
 {
     Func<IReadOnlyList<byte[]>> _frames = () => Array.Empty<byte[]>();
+    Func<LidSections> _sections = () => LidSections.None;
+    static readonly string[] SectionNames = { "INTRO", "PAUSE", "END" };
+    static readonly Color[] SectionColors = { Color.FromArgb(120, 124, 140), Color.FromArgb(240, 170, 60), Color.FromArgb(70, 190, 140) };
     readonly List<Bitmap?> _thumbs = new();
     int _cur, _offset;
     bool _dragBar;
@@ -162,7 +165,7 @@ sealed class LidTimeline : Control
     int Count => _frames().Count;
     int MaxOffset => Math.Max(0, Count * ItemW + S(4) - Width);
 
-    public void Bind(Func<IReadOnlyList<byte[]>> frames) { _frames = frames; Rebuild(); }
+    public void Bind(Func<IReadOnlyList<byte[]>> frames, Func<LidSections> sections) { _frames = frames; _sections = sections; Rebuild(); }
 
     /// <summary>All thumbnails stale (frames added, removed or replaced).</summary>
     public void Rebuild()
@@ -208,6 +211,7 @@ sealed class LidTimeline : Control
         int tw = S(102), th = (int)Math.Round(tw * Band / (double)Cols);
         var frames = _frames();
         if (_thumbs.Count != frames.Count) Rebuild();
+        var sec = _sections();
         int first = Math.Max(0, _offset / ItemW), last = Math.Min(frames.Count - 1, (_offset + Width) / ItemW);
         for (int n = first; n <= last; n++)
         {
@@ -218,6 +222,11 @@ sealed class LidTimeline : Control
             if (on) using (var p = new Pen(Accent)) g.DrawRectangle(p, box.X, box.Y, box.Width - 1, box.Height - 1);
             g.DrawImage(Thumb(n), new Rectangle(x + S(4), S(6), tw, th));
             TextRenderer.DrawText(g, (n + 1).ToString(), Small, new Point(x + S(4), S(8) + th), on ? Theme.Text : Dim, TextFormatFlags.NoPrefix);
+            if (!sec.Any) continue;
+            int which = sec.Of(n, frames.Count);
+            using (var b = new SolidBrush(SectionColors[which])) g.FillRectangle(b, x, S(2), ItemW, S(2)); // runs on into the next frame's box
+            if (n == 0 || sec.Of(n - 1, frames.Count) != which)
+                TextRenderer.DrawText(g, SectionNames[which], Caps, new Rectangle(x, S(8) + th, tw + S(4), S(16)), SectionColors[which], TextFormatFlags.Right | TextFormatFlags.NoPrefix);
         }
         if (MaxOffset > 0)
         {

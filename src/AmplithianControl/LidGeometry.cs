@@ -16,7 +16,10 @@ static class LidGeometry
     public static readonly int[] I = new int[N], K = new int[N], C = new int[N], R = new int[N];
     /// <summary>LED index at [k, i] (slash) and [r, c] (grid); -1 where there is none.</summary>
     public static readonly int[,] Idx = new int[Band, Cols], Grid = new int[Rows, Cols];
-    /// <summary>Position in the lid's frame buffer (1..810) of each LED: row-major over (r, c).</summary>
+    /// <summary>
+    /// Position in the lid's frame buffer (0..809) of each LED. A grid row is two rows of LEDs, half a
+    /// row apart: the even columns, then the odd columns below them, each sent left to right.
+    /// </summary>
     public static readonly int[] Hw = new int[N];
 
     static LidGeometry()
@@ -31,8 +34,8 @@ static class LidGeometry
                 I[n] = i; K[n] = k; C[n] = c; R[n] = r;
                 Idx[k, i] = Grid[r, c] = n;
             }
-        var order = Enumerable.Range(0, N).OrderBy(x => R[x]).ThenBy(x => C[x]).ToArray();
-        for (int p = 0; p < N; p++) Hw[order[p]] = p + 1;
+        var order = Enumerable.Range(0, N).OrderBy(x => R[x]).ThenBy(x => C[x] & 1).ThenBy(x => C[x]).ToArray();
+        for (int p = 0; p < N; p++) Hw[order[p]] = p;
     }
 
     /// <summary>Physical position of LED n in lid units (0..PhysW, 0..PhysH).</summary>

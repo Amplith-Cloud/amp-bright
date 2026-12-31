@@ -21,7 +21,7 @@ sealed class LidEditor : Panel
     LidProject _p = new();
     int _cur, _version, _savedVersion;
     bool Dirty => _version != _savedVersion;
-    readonly List<(int cur, List<byte[]> frames)> _undo = new(), _redo = new();
+    readonly List<(int cur, List<byte[]> frames, LidSections sections)> _undo = new(), _redo = new();
 
     // ---- tools
     string _tool = "pen";
@@ -63,7 +63,8 @@ sealed class LidEditor : Panel
     readonly FlowLayoutPanel _viewbar;
     readonly LidTimeline _timeline = new() { Dock = DockStyle.Fill };
     readonly NumericUpDown _fps = Num(1, 50, 25, 58);
-    readonly Label _count = Lbl("", dim: true);
+    readonly Label _count = Lbl("", dim: true), _secL = Lbl("", dim: true);
+    readonly Button _secClear;
     readonly Dictionary<string, Control> _panes = new();
     // library
     readonly DarkList _lib = new() { Dock = DockStyle.Fill, Text = "Nothing saved yet. Draw or import something, then Save." };
@@ -167,7 +168,7 @@ sealed class LidEditor : Panel
         right.Controls.Add(tabs);
 
         // ---- frames along the bottom
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = S(104), BackColor = Card, Padding = new Padding(S(10), 0, S(10), S(4)) };
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = S(144), BackColor = Card, Padding = new Padding(S(10), 0, S(10), S(4)) };
         _playB = Primary("Play", (_, _) => SetPlaying(!_playing), 80);
         _fps.ValueChanged += (_, _) => { if (_quiet) return; _p.Fps = (int)_fps.Value; _play.Interval = 1000 / _p.Fps; MarkDirty(); };
         _fps.Margin = new Padding(0, S(9), S(10), S(4));
@@ -176,9 +177,16 @@ sealed class LidEditor : Panel
         var fbar = Row(_playB, Lbl("fps", dim: true), _fps, Btn("+ Frame", (_, _) => AddFrame(false)), Btn("Duplicate", (_, _) => AddFrame(true)),
             Btn("◀", (_, _) => MoveFrame(-1), 34), Btn("▶", (_, _) => MoveFrame(1), 34), Btn("Delete", (_, _) => DelFrame()), _count, _state);
         fbar.Dock = DockStyle.Top;
-        _timeline.Bind(() => _p.Frames);
+        // Sections: marked at the current frame (see LidSections)
+        _secClear = Btn("Clear", (_, _) => Mark(_ => LidSections.None), 56);
+        _secL.Margin = new Padding(S(4), S(10), 0, 0);
+        var sbar = Row(Lbl("Sections", dim: true), Btn("Pause from here", (_, _) => Mark(s => s.WithPause(_cur, _p.Frames.Count))),
+            Btn("End from here", (_, _) => Mark(s => s.WithEnd(_cur, _p.Frames.Count))), _secClear, _secL);
+        sbar.Dock = DockStyle.Top;
+        _timeline.Bind(() => _p.Frames, () => _p.Sections);
         _timeline.Picked += n => { if (_imp != null) return; if (_playing) SetPlaying(false); Select(n); };
         bottom.Controls.Add(_timeline);
+        bottom.Controls.Add(sbar);
         bottom.Controls.Add(fbar);
 
         Controls.Add(_center);
@@ -188,7 +196,7 @@ sealed class LidEditor : Panel
         Controls.Add(top);
 
         _play.Tick += (_, _) => Tick();
-        _live.Tick += (_, _) => { _live.Stop(); if (_liveOwner == _p && _player.Wanted) _player.Update(_p.Frames, _p.Fps); };
+        _live.Tick += (_, _) => { _live.Stop(); if (_liveOwner == _p && _player.Wanted) _player.Update(_p.Frames, _p.Fps, _p.Sections); };
         _slow.Tick += (_, _) => RefreshLidState();
         _slow.Start();
         DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
@@ -306,7 +314,7 @@ sealed class LidEditor : Panel
         {
             "810 white LEDs in a diagonal band: 68 along the slash, 15 across, narrowing by one LED per side on each line. Lid view shows them where they sit; slash view straightens the band so text is easy to draw.",
             "This app writes to the lid directly (USB 0B05:193B). Armoury Crate is not needed, and should stay off: it would fight over the lid.",
-            "Animations play at their own frames per second while this app runs, and hold still while the screen is locked.",
+            "Animations play at their own frames per second while this app runs. With sections, the intro plays once, the end loops, and the pause plays while the screen is locked; without a pause section the lid holds still then.",
         })
         { var l = Lbl(t, dim: true); l.MaximumSize = new Size(S(290), 0); p.Controls.Add(l); }
         return p;
@@ -345,13 +353,13 @@ sealed class LidEditor : Panel
         Render(); SetStatus(); RefreshLibrary();
     }
 
-    (int, List<byte[]>) Snapshot() => (_cur, _p.Frames.Select(f => (byte[])f.Clone()).ToList());
+    (int, List<byte[]>, LidSections) Snapshot() => (_cur, _p.Frames.Select(f => (byte[])f.Clone()).ToList(), _p.Sections);
 
     void PushUndo() { _undo.Add(Snapshot()); if (_undo.Count > 40) _undo.RemoveAt(0); _redo.Clear(); MarkDirty(); }
 
-    void RestoreSnap((int cur, List<byte[]> frames) s)
+    void RestoreSnap((int cur, List<byte[]> frames, LidSections sections) s)
     {
-        _p.Frames = s.frames; _cur = Math.Clamp(s.cur, 0, s.frames.Count - 1);
+        _p.Frames = s.frames; _p.Sections = s.sections; _cur = Math.Clamp(s.cur, 0, s.frames.Count - 1);
         _timeline.Rebuild(); _timeline.Current = _cur; Render(); MarkDirty();
     }
 
@@ -371,6 +379,7 @@ sealed class LidEditor : Panel
         _state.Text = msg ?? (Dirty ? "● Unsaved changes" : _p.Folder != null ? "Saved in library" : "Not saved yet");
         _undoB.Enabled = _undo.Count > 0; _redoB.Enabled = _redo.Count > 0;
         _count.Text = _p.Frames.Count == 1 ? "1 frame" : $"{_p.Frames.Count} frames";
+        _secL.Text = SectionText(); _secClear.Enabled = _p.Sections.Any;
         _quiet = true; _startup.Checked = _p.Folder != null && string.Equals(_s.LidStartup, _p.Folder, StringComparison.OrdinalIgnoreCase); _quiet = false;
     }
 
@@ -500,19 +509,43 @@ sealed class LidEditor : Panel
         _timeline.Rebuild(); Render(); MarkDirty();
     }
 
+    /// <summary>Sets where a section starts, from the current frame.</summary>
+    void Mark(Func<LidSections, LidSections> change)
+    {
+        if (_imp != null) return;
+        if (_playing) { int at = _playIdx; SetPlaying(false); Select(at); }
+        var to = change(_p.Sections);
+        if (to == _p.Sections) return;
+        PushUndo(); _p.Sections = to; _timeline.Invalidate(); MarkDirty();
+    }
+
+    string SectionText()
+    {
+        int n = _p.Frames.Count;
+        if (!_p.Sections.Any) return "None: the whole animation loops. Pick a frame, then mark where the pause or the end starts.";
+        var (p, e) = _p.Sections.Starts(n);
+        string Range(int a, int b) => a + 1 == b ? $"{b}" : $"{a + 1}–{b}";
+        var parts = new List<string>();
+        if (p > 0) parts.Add($"Intro {Range(0, p)} {(e < n ? "once" : "loops")}");
+        if (e > p) parts.Add($"Pause {Range(p, e)} while locked");
+        if (e < n) parts.Add($"End {Range(e, n)} loops");
+        return string.Join("  ·  ", parts);
+    }
+
     void AddFrame(bool dup)
     {
         if (_imp != null) return;
         if (_p.Frames.Count >= MaxFrames) { _report(false, $"An animation can hold up to {MaxFrames} frames"); return; }
         PushUndo();
         _p.Frames.Insert(_cur + 1, dup ? (byte[])Cur.Clone() : Blank());
+        _p.Sections = _p.Sections.Shift(_cur, 1, _p.Frames.Count);
         _cur++; _timeline.Rebuild(); Select(_cur); SetStatus();
     }
 
     void DelFrame()
     {
         if (_imp != null || _p.Frames.Count < 2) return;
-        PushUndo(); _p.Frames.RemoveAt(_cur); _cur = Math.Min(_cur, _p.Frames.Count - 1);
+        PushUndo(); _p.Frames.RemoveAt(_cur); _p.Sections = _p.Sections.Shift(_cur, -1, _p.Frames.Count); _cur = Math.Min(_cur, _p.Frames.Count - 1);
         _timeline.Rebuild(); Select(_cur); SetStatus();
     }
 
@@ -530,7 +563,7 @@ sealed class LidEditor : Panel
         PushUndo();
         if (replace)
         {
-            _p.Frames = frames.Take(MaxFrames).ToList(); _cur = 0;
+            _p.Frames = frames.Take(MaxFrames).ToList(); _p.Sections = LidSections.None; _cur = 0;
             if (fps is { } r) { _p.Fps = Math.Clamp(r, 1, 50); _quiet = true; _fps.Value = _p.Fps; _quiet = false; }
         }
         else
@@ -635,7 +668,7 @@ sealed class LidEditor : Panel
     {
         if (_imp != null) { _report(false, "Finish or cancel the import first"); return false; }
         _p.Name = LidLibrary.SafeName(_name.Text.Trim());
-        var snap = new LidProject { Folder = _p.Folder, Name = _p.Name, Fps = _p.Fps, Frames = _p.Frames.Select(f => (byte[])f.Clone()).ToList() };
+        var snap = new LidProject { Folder = _p.Folder, Name = _p.Name, Fps = _p.Fps, Frames = _p.Frames.Select(f => (byte[])f.Clone()).ToList(), Sections = _p.Sections };
         var owner = _p; int version = _version;
         _saveB.Enabled = false; SetStatus("Saving…");
         try
@@ -697,7 +730,7 @@ sealed class LidEditor : Panel
     void PlayOnLid()
     {
         var what = _p.Folder ?? _p.Name;
-        _player.Play(_p.Frames, _p.Fps, what);
+        _player.Play(_p.Frames, _p.Fps, what, _p.Sections);
         _liveOwner = _p;
         _report(Lid.Present, Lid.Present ? $"Lid playing “{_p.Name}”, {_p.Frames.Count} frame{(_p.Frames.Count == 1 ? "" : "s")} at {_p.Fps} fps (edits follow)" : "Lid (USB 0B05:193B) not found");
         RefreshLibrary(); RefreshLidState();
@@ -708,7 +741,7 @@ sealed class LidEditor : Panel
         try
         {
             var p = LidLibrary.Load(folder);
-            _player.Play(p.Frames, p.Fps, folder);
+            _player.Play(p.Frames, p.Fps, folder, p.Sections);
             _liveOwner = Same(folder, _p.Folder) ? _p : null;
             _report(Lid.Present, Lid.Present ? $"Lid playing “{p.Name}”" : "Lid (USB 0B05:193B) not found");
         }
@@ -742,7 +775,7 @@ sealed class LidEditor : Panel
         if (!_player.Wanted) { _onLid.Text = "Nothing is playing"; return; }
         var what = _player.What;
         var name = _items.FirstOrDefault(i => Same(i.Folder, what))?.Name ?? (what != null && Directory.Exists(what) ? Path.GetFileName(what) : what);
-        _onLid.Text = $"{name}{(_player.Paused ? " (paused: screen locked)" : _player.Running ? "" : " (not running)")}";
+        _onLid.Text = $"{name}{(_player.InPause ? " (pause section: screen locked)" : _player.Paused ? " (paused: screen locked)" : _player.Running ? "" : " (not running)")}";
     }
 
     // ------------------------------------------------------------------ import

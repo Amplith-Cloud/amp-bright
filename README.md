@@ -40,6 +40,9 @@ The lid's LED panel, drawn and played from the app; Armoury Crate's GIF player i
 - **Create:** scrolling text and effects.
 - **Import:** pictures, GIFs and video (through Windows Media Foundation), fitted to the band.
 - **Play on lid:** streams the animation to the lid; "Play at start-up" plays it at every sign-in.
+- **Sections:** an animation can be split into an intro (plays once), a pause (loops while the screen is
+  locked) and an end (loops after the intro). Pick a frame, then *Pause from here* or *End from here*.
+  Without sections the whole animation loops, and holds still while the screen is locked.
 - **Library:** projects are kept in `%APPDATA%\AmplithianControl\lid-library`; GIF export is still
   there for sharing.
 

@@ -266,3 +266,26 @@ Reported by the owner. Nothing below was set by hand:
 - The running build was a stale 0.2.0 test build (`publish\`, de68901) opened from Start search, not the installed 0.2.1. It is not yet known whether 0.2.1 has the same bugs.
 - Leads to check: the brightness slider's change handler firing during the radio-card switch, or a firmware read-back while `_loading` is false; the two-second per-key watchdog re-entering per-key against a firmware choice (the flip-flop); per-key frames not reaching LEDs 2 to 6.
 - Done: brightness set back to 3, installed 0.2.1 restarted in the tray, Start menu shortcut added (Install.ps1 still makes none), stale `publish\` deleted.
+
+## 2026-12-31: lid animations in sections
+
+- An animation's frames can be marked as intro, pause and end, in that order. The intro plays once, the
+  end loops after it, and the pause loops while the screen is locked; unlocking carries on where the
+  intro or end had got to. With no marks it loops whole, as before.
+- Stored in project.json as `"sections": {"pause": n, "end": n}` (first frame of each, from 0; either may
+  be missing). AniMe Studio ignores it, and drops it if it saves the project. GIFs hold every frame in order.
+- The lid player now keeps "asleep" and "screen locked" apart, so waking while still locked no longer
+  starts the main animation behind the lock screen.
+- Checked with a harness (playing order, marks moving with added and removed frames, save and load, the
+  editor page). Not yet checked on the lid with a real screen lock.
+
+### Lid LED order corrected
+
+- A video of the lid showed pictures leaning, smeared sideways and with stray LEDs at the left edge. The
+  order worked out on 2026-12-23 was wrong in two ways: each grid row is really two rows of LEDs (even
+  columns, then odd columns half a row lower), sent one after the other, not zigzag; and the first LED is
+  `buf[0]`, not `buf[1]`. Rows are 1, 1, 2, 2 .. 14, 14, then 15 LEDs each.
+- Found by laying the frames that were sent over the video: with the corrected order every lit LED falls
+  where it should, and it fits best at all six moments sampled (climb, bull, flag).
+- Low levels look much brighter on the lid than in the editor (23 of 255 reads as clearly lit).
+- Confirmed on the lid the same day from a second video: the climber stands upright and the bull is symmetrical, with no stray LEDs.

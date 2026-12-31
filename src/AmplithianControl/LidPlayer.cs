@@ -6,8 +6,9 @@ namespace AmplithianControl;
 /// <summary>
 /// Plays an animation on the AniMe Vision lid: streams its frames in a loop at its fps on its own
 /// thread (Armoury Crate ran about 16 fps). A still picture is sent once and then again every few
-/// seconds, in case something else wrote to the lid. Pauses (holding the last frame) while the screen
-/// is locked or the laptop sleeps, like the keyboard's Animator.
+/// seconds, in case something else wrote to the lid. With sections (LidSections) the intro plays once
+/// and the end loops; while the screen is locked the pause section loops, or without one the last
+/// frame is held. Always holds while the laptop sleeps.
 /// </summary>
 sealed class LidPlayer : IDisposable
 {
@@ -15,7 +16,7 @@ sealed class LidPlayer : IDisposable
     byte[][] _frames = Array.Empty<byte[]>();
     int _fps = 16;
     Thread? _thread;
-    volatile bool _run, _paused, _reinit;
+    volatile bool _run, _asleep, _locked, _reinit;
     volatile int _gen; // as in Animator: a thread runs only while its generation is current
     /// <summary>What is playing (a library folder or a name), for the status line; null for nothing.</summary>
     public string? What { get; private set; }
@@ -28,24 +29,25 @@ sealed class LidPlayer : IDisposable
     public event Action<bool>? LidState;
 
     /// <summary>Play these frames (copied) from now on, starting the thread if it is not running.</summary>
-    public void Play(IReadOnlyList<byte[]> frames, int fps, string? what)
+    public void Play(IReadOnlyList<byte[]> frames, int fps, string? what, LidSections sections)
     {
         var copy = frames.Where(f => f.Length == Lid.Leds).Select(f => (byte[])f.Clone()).ToArray();
         if (copy.Length == 0) return;
-        lock (_gate) { _frames = copy; _fps = Math.Clamp(fps, 1, 50); What = what; _index = 0; _changed = true; }
+        lock (_gate) { _frames = copy; _fps = Math.Clamp(fps, 1, 50); What = what; _sections = sections; _cursor.Restart(); _changed = true; }
         Start();
     }
 
     /// <summary>Change the frames being played without restarting from the first one (live editing).</summary>
-    public void Update(IReadOnlyList<byte[]> frames, int fps)
+    public void Update(IReadOnlyList<byte[]> frames, int fps, LidSections sections)
     {
         if (!Wanted) return;
         var copy = frames.Where(f => f.Length == Lid.Leds).Select(f => (byte[])f.Clone()).ToArray();
         if (copy.Length == 0) return;
-        lock (_gate) { _frames = copy; _fps = Math.Clamp(fps, 1, 50); _index %= copy.Length; _changed = true; }
+        lock (_gate) { _frames = copy; _fps = Math.Clamp(fps, 1, 50); _sections = sections; _changed = true; }
     }
 
-    int _index;
+    LidSections _sections = LidSections.None;
+    readonly LidCursor _cursor = new();
     bool _changed;
 
     public void Start()
@@ -69,12 +71,25 @@ sealed class LidPlayer : IDisposable
         if (blank) Lid.Clear();
     }
 
-    /// <summary>Hold the last frame (screen locked or sleeping).</summary>
-    public bool Paused
+    /// <summary>The laptop is going to sleep: hold the last frame.</summary>
+    public bool Asleep
     {
-        get => _paused;
-        set { if (_paused != value) Log.Write(value ? "lid: paused" : "lid: resumed"); _paused = value; }
+        get => _asleep;
+        set { if (_asleep != value) Log.Write(value ? "lid: asleep" : "lid: awake"); _asleep = value; }
     }
+
+    /// <summary>The screen is locked: play the pause section, or hold the last frame without one.</summary>
+    public bool Locked
+    {
+        get => _locked;
+        set { if (_locked != value) Log.Write(value ? "lid: screen locked" : "lid: screen unlocked"); _locked = value; }
+    }
+
+    /// <summary>Playing the pause section because the screen is locked.</summary>
+    public bool InPause { get { lock (_gate) return _locked && LidCursor.HasPause(_sections, _frames.Length); } }
+
+    /// <summary>Holding a frame on purpose (asleep, or locked with no pause section).</summary>
+    public bool Paused => _asleep || _locked && !InPause;
 
     /// <summary>Send the init again before the next frame (after the laptop wakes).</summary>
     public void Reinit() => _reinit = true;
@@ -92,20 +107,22 @@ sealed class LidPlayer : IDisposable
         var clock = Stopwatch.StartNew();
         long next = 0, sentAt = -100000;
         bool ok = true;
+        byte[]? last = null;
         while (_run && gen == _gen)
         {
-            if (_paused) { Thread.Sleep(200); continue; }
+            if (Paused) { Thread.Sleep(200); continue; }
             if (_reinit) { _reinit = false; stream.Reinit(); }
-            byte[] f; int fps, count; bool changed;
+            byte[] f; int fps; bool changed;
             lock (_gate)
             {
                 if (_frames.Length == 0) break;
-                _index %= _frames.Length;
-                f = _frames[_index]; fps = _fps; count = _frames.Length; changed = _changed; _changed = false;
-                _index = (_index + 1) % _frames.Length;
+                f = _frames[_cursor.Next(_sections, _frames.Length, _locked)];
+                fps = _fps; changed = _changed; _changed = false;
             }
             long now = clock.ElapsedMilliseconds;
-            if (count > 1 || changed || now - sentAt >= 5000 || !ok)
+            bool still = ReferenceEquals(f, last); // a single picture, or a one-frame section
+            last = f;
+            if (!still || changed || now - sentAt >= 5000 || !ok)
             {
                 bool was = ok;
                 ok = stream.Frame(f);
@@ -113,7 +130,7 @@ sealed class LidPlayer : IDisposable
                 if (ok != was) { Log.Write(ok ? "lid: writing" : "lid: write failed"); LidState?.Invoke(ok); }
                 if (!ok) { Thread.Sleep(1000); next = clock.ElapsedMilliseconds; continue; } // lid not there: try again in a second
             }
-            next += count > 1 ? 1000 / fps : 50;
+            next += still ? 50 : 1000 / fps;
             long wait = next - clock.ElapsedMilliseconds;
             if (wait > 0) Thread.Sleep((int)wait); else next = clock.ElapsedMilliseconds;
         }
