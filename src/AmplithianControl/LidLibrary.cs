@@ -156,6 +156,25 @@ static class LidLibrary
         return n;
     }
 
+    /// <summary>Copies the animations that come with the app into the library (those not already here). Returns how many.</summary>
+    public static int AddReadyMade()
+    {
+        const string prefix = "lid/";
+        var app = typeof(LidLibrary).Assembly;
+        int n = 0;
+        foreach (var res in app.GetManifestResourceNames().Where(r => r.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            var to = Path.Combine(Dir, res[prefix.Length..]);
+            if (Directory.Exists(to)) continue;
+            Directory.CreateDirectory(to);
+            using var from = app.GetManifestResourceStream(res)!;
+            using var file = File.Create(Path.Combine(to, "project.json"));
+            from.CopyTo(file);
+            n++;
+        }
+        return n;
+    }
+
     // ------------------------------------------------------------------ ASUS animations on this PC
 
     public sealed record Source(string Path, string Name, string Group, string Folder);

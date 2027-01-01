@@ -289,3 +289,11 @@ Reported by the owner. Nothing below was set by hand:
   where it should, and it fits best at all six moments sampled (climb, bull, flag).
 - Low levels look much brighter on the lid than in the editor (23 of 255 reads as clearly lit).
 - Confirmed on the lid the same day from a second video: the climber stands upright and the bull is symmetrical, with no stray LEDs.
+
+## 2027-01-01: ready-made lid animations
+
+- Added 14 animations that ship inside the exe: the twelve zodiac signs, Happy New Year fireworks, and
+  Mountain Climb with the Taurus sign as its pause section. Library > "Add ready-made" copies in those
+  not already in the library; it never overwrites.
+- `animations/make_animations.py` draws them (Python and Pillow, nothing else from this PC).
+- Checked in previews and a harness; not yet seen on the lid.

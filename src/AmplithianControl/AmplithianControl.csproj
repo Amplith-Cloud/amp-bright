@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <None Include="..\..\tools\*-ArmouryCrate.ps1" Link="tools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Ready-made lid animations, made by animations\make_animations.py; LidLibrary.AddReadyMade copies them out. -->
+    <EmbeddedResource Include="..\..\animations\*\project.json" LogicalName="lid/$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))" />
   </ItemGroup>
 
 </Project>

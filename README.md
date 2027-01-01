@@ -43,6 +43,9 @@ The lid's LED panel, drawn and played from the app; Armoury Crate's GIF player i
 - **Sections:** an animation can be split into an intro (plays once), a pause (loops while the screen is
   locked) and an end (loops after the intro). Pick a frame, then *Pause from here* or *End from here*.
   Without sections the whole animation loops, and holds still while the screen is locked.
+- **Ready-made:** *Add ready-made* in the Library copies in the animations that come with the app: the twelve
+  zodiac signs, Happy New Year fireworks, and Mountain Climb (a climber raises a flag at the summit; the
+  Taurus sign zooms in while the screen is locked). They are drawn by `animations/make_animations.py`.
 - **Library:** projects are kept in `%APPDATA%\AmplithianControl\lid-library`; GIF export is still
   there for sharing.
 

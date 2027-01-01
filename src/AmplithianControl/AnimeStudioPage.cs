@@ -216,10 +216,10 @@ sealed class LidEditor : Panel
     {
         var pane = new Panel { Dock = DockStyle.Fill, BackColor = Card, Padding = new Padding(S(12), S(8), S(12), S(8)) };
         var head = Flow(); head.Dock = DockStyle.Top;
-        var tops = Row(Btn("Open folder", (_, _) => Reveal(LidLibrary.Dir)));
-        if (Directory.Exists(LidLibrary.OldDir))
-            tops.Controls.Add(Btn("Copy AniMe Studio's", (_, _) => { int n = LidLibrary.ImportOld(); _report(true, n == 0 ? "AniMe Studio's library: nothing new to copy" : $"Copied {n} animation{(n == 1 ? "" : "s")} from AniMe Studio"); RefreshLibrary(); }));
+        var tops = Row(Btn("Open folder", (_, _) => Reveal(LidLibrary.Dir)), Btn("Add ready-made", (_, _) => AddReadyMade()));
         head.Controls.Add(tops);
+        if (Directory.Exists(LidLibrary.OldDir))
+            head.Controls.Add(Row(Btn("Copy AniMe Studio's", (_, _) => { int n = LidLibrary.ImportOld(); _report(true, n == 0 ? "AniMe Studio's library: nothing new to copy" : $"Copied {n} animation{(n == 1 ? "" : "s")} from AniMe Studio"); RefreshLibrary(); })));
         var path = Lbl(LidLibrary.Dir.Replace(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "%APPDATA%"), dim: true, font: Small); path.MaximumSize = new Size(S(300), 0);
         head.Controls.Add(path);
         var foot = Row(Btn("Edit", (_, _) => { if (_lib.Selected?.Tag is string f) Open(f); }, 56), Btn("Play on lid", (_, _) => { if (_lib.Selected?.Tag is string f) PlayFolder(f); }),
@@ -651,6 +651,13 @@ sealed class LidEditor : Panel
         try { Reset(LidLibrary.Load(folder)); }
         catch (Exception e) { _report(false, $"Open: {e.Message}"); return; }
         if (_p.Frames.Count > 1) SetPlaying(true);
+    }
+
+    void AddReadyMade()
+    {
+        try { int n = LidLibrary.AddReadyMade(); _report(true, n == 0 ? "The ready-made animations are already in the library" : $"Added {n} ready-made animation{(n == 1 ? "" : "s")}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _report(false, "Ready-made animations: " + e.Message); }
+        RefreshLibrary();
     }
 
     void Delete(string folder)
