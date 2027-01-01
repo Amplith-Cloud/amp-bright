@@ -151,7 +151,7 @@ public sealed class MainForm : Form
         pw.Controls.Add(Lbl("On this laptop Windows sleep turns every light off whatever is set here. Closing the lid (set to do nothing)\nuses the Sleep column: with the light bar's Sleep on, the bar, logo and lid panel pulse and per-key colours stop.", dim: true));
 
         // ---- AniMe Vision (the lid)
-        new LidEditor(_s, _lid, Report).Attach(Page("lid", "\uE7F4", "AniMe Vision", "The lid's LED panel: draw, import and play animations on it."));
+        (_lidEditor = new LidEditor(_s, _lid, Report)).Attach(Page("lid", "\uE7F4", "AniMe Vision", "The lid's LED panel: draw, import and play animations on it."));
 
         // ---- System
         var sysP = Page("system", "", "System", "Start-up, sounds, and Armoury Crate.");
@@ -194,13 +194,13 @@ public sealed class MainForm : Form
         ShowPage(_nav.ContainsKey(_s.Page ?? "") ? _s.Page! : "lighting");
 
         _tray.Icon = Icon; _tray.Text = "Amplithian Control"; _tray.Visible = true;
-        _tray.DoubleClick += (_, _) => ShowFromTray();
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); }; // the right button opens the menu
         _tray.ContextMenuStrip = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors()), BackColor = Theme.Card, ForeColor = Theme.Text, Font = Body };
         foreach (var (name, v) in new[] { ("Silent", 2), ("Balanced", 0), ("Turbo", 1) })
             _tray.ContextMenuStrip.Items.Add(name, null, (_, _) => SetPerf(v));
         _tray.ContextMenuStrip.Items.Add("-");
         _tray.ContextMenuStrip.Items.Add("Open", null, (_, _) => ShowFromTray());
-        _tray.ContextMenuStrip.Items.Add("Quit", null, (_, _) => { _quit = true; Close(); });
+        _tray.ContextMenuStrip.Items.Add("Quit", null, (_, _) => _ = Quit());
         foreach (ToolStripItem i in _tray.ContextMenuStrip.Items) i.ForeColor = Theme.Text;
 
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
@@ -278,6 +278,7 @@ public sealed class MainForm : Form
     static void OpenSettingsFolder() => Process.Start("explorer.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AmplithianControl"));
 
     bool _loading, _quit;
+    readonly LidEditor _lidEditor;
     PerKeyForm? _perKey;
     readonly Animator _anim;
     readonly LidPlayer _lid = new();
@@ -337,9 +338,7 @@ public sealed class MainForm : Form
     }
     void LidOpened()
     {
-        if (!_s.PerKeyActive) return;
-        if (_anim.Running) _anim.Resync();
-        else if (_s.Animation == AnimKind.None && _perKey is not { IsDisposed: false } && _s.PerKey() is { } pk) Aura.SetDirect(pk);
+        if (_s.PerKeyActive) _anim.Resync();
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid g, int flags);
 
@@ -352,6 +351,22 @@ public sealed class MainForm : Form
         _nv.Dispose();
         base.OnFormClosing(e);
     }
+
+    /// <summary>Quit from the tray menu; unsaved lid work is asked about first, with the window in view.</summary>
+    async Task Quit()
+    {
+        if (_asking) { Activate(); return; }
+        _asking = true;
+        try
+        {
+            if (_lidEditor.HasUnsaved) { ShowFromTray(); ShowPage("lid"); }
+            if (!await _lidEditor.MayQuit()) return;
+        }
+        finally { _asking = false; }
+        _quit = true;
+        Close();
+    }
+    bool _asking;
 
     void ShowFromTray()
     {
@@ -457,22 +472,18 @@ public sealed class MainForm : Form
         if (!_s.PerKeyActive && _s.AuraMode is { } m) Aura.SetEffect(m, Color.FromArgb(_s.AuraColor1), Color.FromArgb(_s.AuraColor2), _s.AuraSpeed);
         if (_s.AuraBrightness is { } b) Aura.SetBrightness(b);
         if (_s.AuraPower is { } p) Aura.SetPower(p);
-        if (_s.PerKeyActive && _s.PerKey() is { } pk)
-        {
-            if (_s.Animation == AnimKind.None) Aura.SetDirect(pk);
-            else { _anim.SetBase(pk); _anim.Start(); }
-        }
+        if (_s.PerKeyActive && _s.PerKey() is { } pk) { _anim.SetBase(pk); _anim.Start(); }
     }
 
     /// <summary>
-    /// Watchdog, every two seconds: if per-key movement is wanted but its thread is not running
+    /// Watchdog, every two seconds: if per-key colours are wanted but their thread is not running
     /// (and nothing has paused it, and the per-key editor is not driving the keyboard), start it again.
     /// </summary>
     void KeepAnimating()
     {
-        if (!_s.PerKeyActive || _s.Animation == AnimKind.None || _anim.Running || _anim.Paused || _perKey is { IsDisposed: false }) return;
+        if (!_s.PerKeyActive || _anim.Running || _anim.Paused || _perKey is { IsDisposed: false }) return;
         if (_s.PerKey() is not { } pk) return;
-        Log.Write("watchdog: animation wanted but not running; starting it");
+        Log.Write("watchdog: per-key colours wanted but not running; starting it");
         _anim.SetBase(pk); _anim.Start();
     }
 

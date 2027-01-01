@@ -21,6 +21,7 @@ sealed class LidEditor : Panel
     LidProject _p = new();
     int _cur, _version, _savedVersion;
     bool Dirty => _version != _savedVersion;
+    public bool HasUnsaved => Dirty;
     readonly List<(int cur, List<byte[]> frames, LidSections sections)> _undo = new(), _redo = new();
 
     // ---- tools
@@ -69,6 +70,9 @@ sealed class LidEditor : Panel
     // library
     readonly DarkList _lib = new() { Dock = DockStyle.Fill, Text = "Nothing saved yet. Draw or import something, then Save." };
     // create
+    readonly LidTypePanel _type = new();
+    List<byte[]>? _typed;   // the typed words being previewed, in place of the animation
+    int _typedRun;
     readonly TextBox _tText = TextIn(176);
     readonly ComboBox _tFont = Combo(LidImport.Fonts, 176), _tMode = Combo(new object[] { "Scroll along the slash", "Hold still" }, 176);
     readonly Slider _tSize = new() { Minimum = 6, Maximum = 18, Value = 12, Width = S(176) }, _tY = new() { Minimum = -5, Maximum = 5, Value = 0, Width = S(176) }, _tSpeed = new() { Minimum = 1, Maximum = 4, Value = 1, Width = S(176) };
@@ -119,6 +123,7 @@ sealed class LidEditor : Panel
             var b = Btn($"{name}   ({k})", (_, _) => SetTool(key), 128, 30); b.Margin = new Padding(0, S(2), 0, S(2));
             _tools[key] = b; tools.Controls.Add(b);
         }
+        var typeB = Btn("Type   (T)", (_, _) => OpenType(), 128, 30); typeB.Margin = new Padding(0, S(2), 0, S(2)); tools.Controls.Add(typeB);
         tools.Controls.Add(_brightL);
         _brightS.Margin = new Padding(0, 0, 0, 0);
         _brightS.Scroll += (_, _) => SetBright((byte)_brightS.Value);
@@ -170,7 +175,7 @@ sealed class LidEditor : Panel
         // ---- frames along the bottom
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = S(144), BackColor = Card, Padding = new Padding(S(10), 0, S(10), S(4)) };
         _playB = Primary("Play", (_, _) => SetPlaying(!_playing), 80);
-        _fps.ValueChanged += (_, _) => { if (_quiet) return; _p.Fps = (int)_fps.Value; _play.Interval = 1000 / _p.Fps; MarkDirty(); };
+        _fps.ValueChanged += (_, _) => { if (_quiet) return; _p.Fps = (int)_fps.Value; _play.Interval = 1000 / _p.Fps; MarkDirty(); if (_typed != null) _ = PreviewType(); };
         _fps.Margin = new Padding(0, S(9), S(10), S(4));
         _count.Margin = new Padding(S(4), S(10), 0, 0);
         _state.Margin = new Padding(S(12), S(10), 0, 0);
@@ -235,7 +240,13 @@ sealed class LidEditor : Panel
     Control BuildCreate()
     {
         var p = Pane();
-        p.Controls.Add(Cap("Text"));
+        p.Controls.Add(Cap("Type"));
+        _type.Changed += () => _ = PreviewType();
+        p.Controls.Add(_type);
+        p.Controls.Add(Row(Primary("Add to end", (_, _) => _ = PlaceType("end")), Btn("After this frame", (_, _) => _ = PlaceType("here"))));
+        p.Controls.Add(Row(Btn("Preview", (_, _) => _ = PreviewType()), Btn("Replace animation", (_, _) => _ = PlaceType("replace"))));
+        p.Controls.Add(_type.Look);
+        p.Controls.Add(Cap("Scrolling text"));
         p.Controls.Add(Row(Field("Text", 86), _tText));
         p.Controls.Add(Row(Field("Font", 86), _tFont));
         p.Controls.Add(Row(Field("Height", 86), _tSize));
@@ -249,7 +260,7 @@ sealed class LidEditor : Panel
         p.Controls.Add(Row(Field("Effect", 86), _eKind));
         p.Controls.Add(Row(Field("Frames", 86), _eLen));
         p.Controls.Add(Row(Primary("Replace animation", (_, _) => Generate(false, true)), Btn("Add to end", (_, _) => Generate(false, false))));
-        p.Controls.Add(Lbl("Generated frames use the brightness set on the left.", dim: true));
+        p.Controls.Add(Lbl("New frames use the brightness set on the left.", dim: true));
         return p;
     }
 
@@ -345,7 +356,7 @@ sealed class LidEditor : Panel
     void Reset(LidProject p)
     {
         _imp?.Dispose(); _imp = null; _fit.Visible = false; CloseVideo();
-        _p = p; _cur = 0; _undo.Clear(); _redo.Clear(); _version = _savedVersion = 0;
+        StopTyped(); _p = p; _cur = 0; _undo.Clear(); _redo.Clear(); _version = _savedVersion = 0;
         _quiet = true; _name.Text = p.Name; _fps.Value = Math.Clamp(p.Fps, 1, 50); _quiet = false;
         _play.Interval = 1000 / Math.Clamp(p.Fps, 1, 50);
         if (_playing) SetPlaying(false);
@@ -355,10 +366,11 @@ sealed class LidEditor : Panel
 
     (int, List<byte[]>, LidSections) Snapshot() => (_cur, _p.Frames.Select(f => (byte[])f.Clone()).ToList(), _p.Sections);
 
-    void PushUndo() { _undo.Add(Snapshot()); if (_undo.Count > 40) _undo.RemoveAt(0); _redo.Clear(); MarkDirty(); }
+    void PushUndo() { StopTyped(); _undo.Add(Snapshot()); if (_undo.Count > 40) _undo.RemoveAt(0); _redo.Clear(); MarkDirty(); }
 
     void RestoreSnap((int cur, List<byte[]> frames, LidSections sections) s)
     {
+        StopTyped();
         _p.Frames = s.frames; _p.Sections = s.sections; _cur = Math.Clamp(s.cur, 0, s.frames.Count - 1);
         _timeline.Rebuild(); _timeline.Current = _cur; Render(); MarkDirty();
     }
@@ -385,6 +397,22 @@ sealed class LidEditor : Panel
 
     bool OkToDiscard() => !Dirty || MessageBox.Show(this, $"Discard unsaved changes to “{_p.Name}”?", "AniMe Vision", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
 
+    /// <summary>
+    /// Before the app quits: with unsaved changes, asks whether to save them. False = do not quit
+    /// (cancelled, or the save failed). Quitting used to drop them without a word.
+    /// </summary>
+    public async Task<bool> MayQuit(Func<string, DialogResult>? ask = null)
+    {
+        if (!Dirty) return true;
+        ask ??= text => MessageBox.Show(FindForm(), text, "Amplithian Control", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+        return ask($"Save the changes to the lid animation “{_name.Text.Trim()}” before quitting?\n\nYes saves it to the library. No quits and loses the changes.") switch
+        {
+            DialogResult.Yes => await Save(),
+            DialogResult.No => true,
+            _ => false,
+        };
+    }
+
     byte[] Cur => _p.Frames[_cur];
 
     // ------------------------------------------------------------------ drawing
@@ -410,6 +438,7 @@ sealed class LidEditor : Panel
     {
         byte[] f; byte[]? ghost = null;
         if (_imp != null) f = ImpFrame(_playIdx % _imp.Frames.Count);
+        else if (_typed != null) f = _typed[_playIdx % _typed.Count];
         else if (_playing) f = _p.Frames[_playIdx % _p.Frames.Count];
         else { f = _overlay ?? Cur; if (_onion.Checked && _cur > 0) ghost = _p.Frames[_cur - 1]; }
         _main.Ghost = ghost; _main.Frame = f; _sub.Frame = f;
@@ -417,22 +446,23 @@ sealed class LidEditor : Panel
 
     void Tick()
     {
-        int n = _imp != null ? _imp.Frames.Count : _p.Frames.Count;
+        int n = _imp != null ? _imp.Frames.Count : _typed != null ? _typed.Count : _p.Frames.Count;
         if (n == 0) return;
         _playIdx = (_playIdx + 1) % n;
         Render();
-        if (_imp == null) _timeline.Current = _playIdx;
+        if (_imp == null && _typed == null) _timeline.Current = _playIdx;
     }
 
     void SetPlaying(bool p)
     {
+        StopTyped();
         _playing = p; _playIdx = _cur; _playB.Text = p ? "Pause" : "Play";
         _play.Interval = 1000 / Math.Clamp(_imp?.Fps ?? _p.Fps, 1, 50);
         _play.Enabled = p || _imp != null;
         if (!p) { _timeline.Current = _cur; Render(); }
     }
 
-    void Select(int n) { _cur = Math.Clamp(n, 0, _p.Frames.Count - 1); _timeline.Current = _cur; Render(); }
+    void Select(int n) { StopTyped(); _cur = Math.Clamp(n, 0, _p.Frames.Count - 1); _timeline.Current = _cur; Render(); }
 
     void SetTool(string t) { _tool = t; foreach (var (k, b) in _tools) Selected(b, k == t); }
     void SetSize(int s) { _size = s; foreach (var (k, b) in _sizes) Selected(b, k == s.ToString()); }
@@ -450,6 +480,7 @@ sealed class LidEditor : Panel
     {
         foreach (var (k, b) in _tabs) Selected(b, k == t);
         foreach (var (k, p) in _panes) p.Visible = k == t;
+        if (t != "create" && _typed != null) { StopTyped(); Render(); }
         if (t == "import" && !_scanned) _ = ScanSources();
         if (t == "lid") { RefreshLidState(); _lidFound.Text = Lid.Present ? "Lid found (USB 0B05:193B)." : "The lid was not found (USB 0B05:193B)."; }
     }
@@ -459,6 +490,7 @@ sealed class LidEditor : Panel
     void PointerDown(int n, MouseButtons button)
     {
         if (_imp != null || n < 0) return;
+        if (_typed != null) { StopTyped(); Render(); return; } // the first click only puts the animation back
         if (_playing) SetPlaying(false);
         var f = Cur;
         if ((ModifierKeys & Keys.Alt) != 0) { if (f[n] != 0) SetBright(f[n]); return; }
@@ -557,6 +589,66 @@ sealed class LidEditor : Panel
         _timeline.Rebuild(); Select(to);
     }
 
+    // ---- typed words (LidType)
+
+    void OpenType()
+    {
+        if (_imp != null) return;
+        ShowTab("create"); ((Panel)_panes["create"]).AutoScrollPosition = Point.Empty;
+        _type.StartTyping();
+        if (!_type.Empty) _ = PreviewType();
+    }
+
+    /// <summary>Back to the animation itself. Also drops a preview still being drawn.</summary>
+    void StopTyped()
+    {
+        _typedRun++;
+        if (_typed == null) return;
+        _typed = null; _playIdx = _cur; _play.Enabled = _playing || _imp != null;
+    }
+
+    async Task<LidType.Result?> DrawTyped()
+    {
+        var spec = _type.Spec(_bright); int fps = _p.Fps, run = ++_typedRun;
+        try
+        {
+            var r = await Task.Run(() => LidType.Render(spec, fps));
+            if (run != _typedRun || IsDisposed) return null; // something newer has happened since
+            var secs = r.Frames.Count / (double)fps;
+            _type.Info($"{secs:0.0} s, {r.Frames.Count} frames at {fps} fps." + (r.Shrunk ? " Too wide at this height, so the letters were made narrower and shorter to fit." : "") + (r.Cut ? $" Stopped at {MaxFrames} frames: shorten the times." : ""));
+            return r;
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or ArgumentException or OutOfMemoryException) { _report(false, "Type: " + e.Message); return null; }
+    }
+
+    /// <summary>Plays the typed words in the lid view, without touching the animation.</summary>
+    async Task PreviewType()
+    {
+        if (_imp != null) return;
+        if (_type.Empty) { StopTyped(); _type.Info(""); Render(); return; }
+        if (await DrawTyped() is not { Frames.Count: > 0 } r) return;
+        if (_playing) { _playing = false; _playB.Text = "Play"; _timeline.Current = _cur; }
+        _typed = r.Frames; _playIdx = 0; _play.Interval = 1000 / Math.Clamp(_p.Fps, 1, 50); _play.Enabled = true;
+        Render();
+    }
+
+    async Task PlaceType(string where)
+    {
+        if (_imp != null) return;
+        if (_type.Empty) { _report(false, "Type a word first"); _type.StartTyping(); return; }
+        _type.Settle();
+        if (await DrawTyped() is not { Frames.Count: > 0 } r) return;
+        StopTyped();
+        if (where != "here") { ApplyFrames(r.Frames, where == "replace"); return; }
+        int room = MaxFrames - _p.Frames.Count, n = Math.Min(room, r.Frames.Count);
+        if (n < r.Frames.Count) _report(false, $"Only {n} of {r.Frames.Count} frames fit: an animation can hold up to {MaxFrames}");
+        if (n <= 0) return;
+        PushUndo();
+        _p.Frames.InsertRange(_cur + 1, r.Frames.Take(n));
+        _p.Sections = _p.Sections.Shift(_cur, n, _p.Frames.Count);
+        _cur++; _timeline.Rebuild(); Select(_cur); MarkDirty(); SetPlaying(true);
+    }
+
     void ApplyFrames(List<byte[]> frames, bool replace, int? fps = null)
     {
         if (frames.Count == 0) return;
@@ -610,6 +702,7 @@ sealed class LidEditor : Panel
             case Keys.L: SetTool("line"); return true;
             case Keys.R: SetTool("rect"); return true;
             case Keys.G: SetTool("fill"); return true;
+            case Keys.T: OpenType(); return true;
             case Keys.N: AddFrame(false); return true;
             case Keys.D: AddFrame(true); return true;
             case Keys.Oemcomma or Keys.Left: if (_playing) SetPlaying(false); Select(_cur - 1); return true;
@@ -858,7 +951,7 @@ sealed class LidEditor : Panel
 
     void StartFit(LidSource src, string info)
     {
-        if (_playing) SetPlaying(false);
+        SetPlaying(false);
         _imp?.Dispose();
         _quiet = true;
         var map = FitOptions.Guess(src.Width, src.Height, src.IsVideo);

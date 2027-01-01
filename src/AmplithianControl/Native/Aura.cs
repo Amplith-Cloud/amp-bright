@@ -109,9 +109,15 @@ public static class Aura
     /// as 5D BC 02 01 00 00 00 00 00 R G B x12, then the closing packet 5D BC 00 01 04 00 00 00 00
     /// R G B ... (logo first).
     /// The firmware does not keep it: it is gone after a power cycle, so it is sent again at sign-in.
+    /// One frame on its own, for the key mapper; everything else goes through DirectStream. The frame is
+    /// sent twice: see Animator.Run for what can happen to the first packet after the mode switch.
     /// </summary>
-    public static bool SetDirect(IReadOnlyList<Color> leds) =>
-        Send(Init().Append(new byte[] { Id, 0xBC }).Concat(DirectFrame(leds)));
+    public static bool SetDirect(IReadOnlyList<Color> leds)
+    {
+        bool ok = Send(Init().Append(new byte[] { Id, 0xBC }).Concat(DirectFrame(leds)));
+        Thread.Sleep(40);
+        return ok & Send(DirectFrame(leds));
+    }
 
     /// <summary>The reports for one per-key frame (keys, light bar, closing packet), no mode switch.</summary>
     static List<byte[]> DirectFrame(IReadOnlyList<Color> leds)

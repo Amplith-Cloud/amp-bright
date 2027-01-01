@@ -17,7 +17,7 @@ user: no service, no driver, no admin rights.
 It copies the app to `%LOCALAPPDATA%\Programs\AmplithianControl`, starts it, and starts it with
 Windows in the tray. Nothing else is needed: the exe carries its own .NET. `Install.ps1 -NoStartup`
 skips the start-up entry; `Install.ps1 -Uninstall` removes the app (settings stay in
-`%APPDATA%\AmplithianControl`). Closing the window sends it to the tray; Quit is in the tray menu.
+`%APPDATA%\AmplithianControl`). Closing the window sends it to the tray; click the tray icon to open it again. Quit is in the tray icon's right-click menu.
 
 Armoury Crate's services override the laptop settings this app makes, so stop them: run
 `tools\Disable-ArmouryCrate.ps1` as administrator. It saves their prior state, and
@@ -37,6 +37,8 @@ The lid's LED panel, drawn and played from the app; Armoury Crate's GIF player i
 - **Draw:** pen, eraser, line, box and fill, 4 brightness levels, brush sizes, nudge, invert, undo.
   A lid view (LEDs where they sit) and a slash view (the band straightened).
 - **Frames:** a timeline with add, duplicate, reorder and delete; preview at any frame rate.
+- **Type:** type a word and choose how each letter enters (spring, drop, fly, zoom, spin and more, all alike or
+  letter by letter), how long it stays and how it leaves; preview it, then add it to the end or after any frame.
 - **Create:** scrolling text and effects.
 - **Import:** pictures, GIFs and video (through Windows Media Foundation), fitted to the band.
 - **Play on lid:** streams the animation to the lid; "Play at start-up" plays it at every sign-in.
@@ -126,8 +128,8 @@ Details are in [docs/LOG.md](docs/LOG.md).
 | AniMe Vision lid (810 LEDs) | HID `0B05:193B` collection 2 (usage page `FF31`), feature report `0x5E`, 640 bytes; see "AniMe Vision" below | works (confirmed on a G835LXG, 2026-12-23) |
 
 Settings are saved in `%APPDATA%\AmplithianControl\settings.json`; a short diagnostic log is kept in `%LOCALAPPDATA%\AmplithianControl\log.txt`. With "Start with Windows" on, the app
-starts in the tray at sign-in and applies them. Closing the window sends it to the tray; use Quit
-from the tray menu to exit.
+starts in the tray at sign-in and applies them. Closing the window sends it to the tray; click the
+tray icon to open it. Quit, in its right-click menu, exits and offers to save an unsaved lid animation.
 
 ## Armoury Crate
 

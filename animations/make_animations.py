@@ -136,7 +136,6 @@ def new_year():
         t = f / FPS; im = canvas(); d = ImageDraw.Draw(im)
         for text, a, b in (("HAPPY", -.4, 1.2), ("NEW", 1.3, 2.4), ("YEAR", 2.5, 3.9)):
             if a <= t < b: word(d, text, round(255 * ease((t - a + .05) / .2) * ease((b - t) / .2)))
-        if t > 8.4: word(d, "HAPPY", round(255 * ease((t - 8.4 + .05) / .3)))           # back to the first frame
         for i, (t0, up, a, x, dy, R, n) in enumerate(SHOTS):
             rocket(d, t - t0, a, (x, M * x + 96 + dy), up)
             burst(d, t - t0 - up, x, dy, R, n, i)

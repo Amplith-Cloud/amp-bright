@@ -165,15 +165,12 @@ sealed class PerKeyForm : Form
         }
         else
         {
-            if (_s.Animation == AnimKind.None) { _anim.Stop(); ok = Aura.SetDirect(_leds); }
-            else { _anim.SetBase(_leds); _anim.Layout(_map); _anim.Paused = false; _anim.Start(); ok = true; }
-            if (ok)
-            {
-                _s.PerKeyActive = true;
-                _s.PerKeyColors = _leds.Select(c => c.ToArgb()).ToArray();
-                _s.Save();
-                Applied?.Invoke();
-            }
+            _anim.SetBase(_leds); _anim.Layout(_map); _anim.Paused = false; _anim.Start();
+            ok = _anim.Accepted;
+            _s.PerKeyActive = true;
+            _s.PerKeyColors = _leds.Select(c => c.ToArgb()).ToArray();
+            _s.Save();
+            Applied?.Invoke();
         }
         if (!ok) { _status.ForeColor = Accent; _status.Text = $"{DateTime.Now:HH:mm:ss}  the keyboard did not accept the colours"; }
         else if (_status.ForeColor == Accent) { _status.ForeColor = Dim; _status.Text = ""; }

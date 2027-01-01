@@ -8,7 +8,8 @@ public enum AnimDirection { LeftToRight, RightToLeft, BackToFront, FrontToBack, 
 
 /// <summary>
 /// Moves the per-key lighting: works out a frame from the painted layout about 30 times a second and
-/// streams it to the keyboard on its own thread. Pauses while the screen is locked or the laptop sleeps.
+/// streams it to the keyboard on its own thread. With no movement it sends the painted colours when
+/// they change, and again every second. Pauses while the screen is locked or the laptop sleeps.
 /// </summary>
 sealed class Animator : IDisposable
 {
@@ -43,7 +44,13 @@ sealed class Animator : IDisposable
         var b = new Color[Aura.TotalLeds];
         for (int i = 0; i < b.Length; i++) b[i] = i < leds.Count ? leds[i] : Color.Black;
         lock (_gate) _base = b;
+        _wake.Set();
     }
+
+    /// <summary>Whether the keyboard took the last frame.</summary>
+    public bool Accepted => _accepted;
+    volatile bool _accepted = true;
+    readonly AutoResetEvent _wake = new(false); // cuts short the wait between still frames
 
     public void Start()
     {
@@ -59,6 +66,7 @@ sealed class Animator : IDisposable
     {
         if (_run) Log.Write($"animation stop ({by})");
         _run = false;
+        _wake.Set();
         _thread?.Join(500);
         _thread = null;
     }
@@ -71,7 +79,7 @@ sealed class Animator : IDisposable
     }
 
     /// <summary>The firmware may have left per-key mode (lid opened, screen unlocked): switch it back.</summary>
-    public void Resync() => _resync = true;
+    public void Resync() { _resync = true; _wake.Set(); }
     volatile bool _resync;
 
     void Loop(int gen)
@@ -87,12 +95,25 @@ sealed class Animator : IDisposable
         var clock = Stopwatch.StartNew();
         var frame = new Color[Aura.TotalLeds];
         long next = 0;
+        // Still colours are not sent just once. On 2026-12-28 and 2027-01-01 M1 to M5 went dark, at a
+        // click and on their own, while every other key stayed lit. They are the only lit LEDs in the
+        // frame's first packet (LEDs 0 to 15), which used to follow straight after a mode switch on every
+        // click; nothing sent it again if the keyboard missed it. So: a few frames in quick succession
+        // after a start or a mode switch, then one a second (as Armoury Crate does).
+        int quick = 5;
         while (_run && gen == _gen)
         {
             if (_paused) { Thread.Sleep(200); continue; }
-            if (_resync) { _resync = false; stream.Resync(); }
+            if (_resync) { _resync = false; stream.Resync(); quick = 5; }
             Render(clock.Elapsed.TotalSeconds, frame);
-            if (!stream.Frame(frame)) Thread.Sleep(1000); // keyboard not there: try again in a second
+            if (!(_accepted = stream.Frame(frame))) { Thread.Sleep(1000); quick = 5; } // keyboard not there: try again in a second
+            if (_s.Animation == AnimKind.None && quick-- <= 0)
+            {
+                quick = 0;
+                if (_wake.WaitOne(1000)) quick = 1; // something changed: send it twice
+                next = clock.ElapsedMilliseconds;
+                continue;
+            }
             next += 1000 / Fps;
             long wait = next - clock.ElapsedMilliseconds;
             if (wait > 0) Thread.Sleep((int)wait); else next = clock.ElapsedMilliseconds;

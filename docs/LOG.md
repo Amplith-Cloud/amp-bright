@@ -297,3 +297,28 @@ Reported by the owner. Nothing below was set by hand:
   not already in the library; it never overwrites.
 - `animations/make_animations.py` draws them (Python and Pillow, nothing else from this PC).
 - Checked in previews and a harness; not yet seen on the lid.
+
+### M1 to M5 going dark (2026-12-28 bug): likely cause, fix on test
+
+- The owner saw them go dark and come back as light-bar segments were clicked, in what looked like a
+  cycle of six, and also with no click at all.
+- M1 to M5 (LEDs 2 to 6) are the only lit LEDs in the first colour packet (LEDs 0 to 15). Each click sent
+  the mode switch and then that packet at once, and still colours were sent only once. A missed first
+  packet would darken exactly these keys. Not proven: the keyboard gives no answer. The cycle of six, and
+  what darkens them without a click, are not explained.
+- Now still colours go through the same open stream as movement: no mode switch on a click, the frame
+  sent twice after a change, then once a second. 0.02% CPU. Waiting for the owner's test.
+
+### Typed words
+
+- Create > Type (T): a word, how each letter enters (nine ways, all alike or letter by letter), how long
+  it stays, how it leaves (ten ways). It previews in the lid view without touching the animation, then goes
+  at the end, after the current frame, or in place of everything. Drawn by `LidType.cs`.
+- The Happy New Year fireworks no longer end by fading HAPPY back in, so a word can follow them.
+- Checked with a harness and pictures of every effect; not yet seen on the lid.
+
+### Quit and the tray icon
+
+- Quit dropped an unsaved lid animation without a word, and one was lost that way. It now asks: save,
+  quit without saving, or cancel. A failed save cancels the quit. Windows shutting down is not held up.
+- One click on the tray icon opens the window (it took a double-click).
