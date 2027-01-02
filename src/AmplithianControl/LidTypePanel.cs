@@ -27,6 +27,9 @@ sealed class LidTypePanel : FlowLayoutPanel
 
     sealed record Pick<T>(T Key, string Name) { public override string ToString() => Name; }
 
+    /// <summary>The buttons that put the words in the animation, right under them so they are always in view.</summary>
+    public void AddPlaceButtons(params Control[] rows) { int at = Controls.IndexOf(_text); foreach (var r in rows) { Controls.Add(r); Controls.SetChildIndex(r, ++at); } }
+
     /// <summary>Raised shortly after a change, when a preview is due.</summary>
     public event Action? Changed;
 

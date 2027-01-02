@@ -322,3 +322,20 @@ Reported by the owner. Nothing below was set by hand:
 - Quit dropped an unsaved lid animation without a word, and one was lost that way. It now asks: save,
   quit without saving, or cancel. A failed save cancels the quit. Windows shutting down is not held up.
 - One click on the tray icon opens the window (it took a double-click).
+
+### Keyboard lights follow the lid (2027-01-01, not yet seen on the laptop)
+
+- `LidLights`: the lid player hands over each frame it has sent; the keyboard's Animator puts the result
+  over its own colours at 30 fps while frames keep coming, then goes back to one frame a second.
+- A burst is 24 LEDs' worth of new light in a frame, 1.4 times the frame before and twice the median of
+  the last half second. In Happy New Year that finds the words and the shells; the zodiac signs set off none.
+- Left and right change places between lid and keyboard, because the lid is drawn as seen from behind.
+- Bar segments painted off do light in a flash; keys painted off stay off.
+
+### Typed words that were never saved (2027-01-01)
+
+- The preview looked like the animation, the buttons that place the words were below the fold, and Save
+  kept the near-empty animation. Save and Play on lid now put previewed words in first (all of it if the
+  animation is blank, else at the end; changed words replace the ones put in before), and the buttons sit
+  under the text box. Quit and New count words not yet placed as unsaved.
+- Words that need more than 600 frames are sped up evenly to fit; the last ones used to be cut off.

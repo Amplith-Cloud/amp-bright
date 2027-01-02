@@ -27,6 +27,10 @@ public sealed class Settings
     public int AnimColor { get; set; } = unchecked((int)0xFFFFFFFF);
     /// <summary>The lid animation (its library folder) played whenever the app starts; null for none.</summary>
     public string? LidStartup { get; set; }
+    /// <summary>What the keyboard's lights do while the lid plays (needs per-key colours).</summary>
+    public LidLightStyle LidLights { get; set; } = LidLightStyle.Off;
+    /// <summary>The keys too, not only the light bar and the logo.</summary>
+    public bool LidLightsKeys { get; set; }
     /// <summary>The main window's last page.</summary>
     public string? Page { get; set; }
 

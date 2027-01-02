@@ -24,7 +24,14 @@ sealed class Animator : IDisposable
     volatile int _gen; // each thread runs only while its generation is current, so an old one that
                        // outlived Stop's wait cannot carry on beside a new one
 
-    public Animator(Settings s) { _s = s; Layout(KeyMap.Load()); }
+    readonly LidLights? _lights; // follows the lid's animation, on top of everything else
+
+    public Animator(Settings s, LidLights? lights = null)
+    {
+        _s = s; _lights = lights;
+        if (lights != null) lights.Woke += () => _wake.Set();
+        Layout(KeyMap.Load());
+    }
 
     /// <summary>True only while the streaming thread is really alive.</summary>
     public bool Running => _run && _thread is { IsAlive: true };
@@ -101,13 +108,24 @@ sealed class Animator : IDisposable
         // click; nothing sent it again if the keyboard missed it. So: a few frames in quick succession
         // after a start or a mode switch, then one a second (as Armoury Crate does).
         int quick = 5;
+        bool followed = false;
         while (_run && gen == _gen)
         {
-            if (_paused) { Thread.Sleep(200); continue; }
+            if (_paused)
+            {
+                // not left in the middle of a flash
+                if (followed) { followed = false; Render(clock.Elapsed.TotalSeconds, frame); stream.Frame(frame); }
+                Thread.Sleep(200);
+                continue;
+            }
             if (_resync) { _resync = false; stream.Resync(); quick = 5; }
+            bool follow = _lights?.Active == true;
             Render(clock.Elapsed.TotalSeconds, frame);
+            if (follow) _lights!.Apply(frame, _pos);
+            if (followed && !follow) quick = 1; // back to the painted colours: send them twice
+            followed = follow;
             if (!(_accepted = stream.Frame(frame))) { Thread.Sleep(1000); quick = 5; } // keyboard not there: try again in a second
-            if (_s.Animation == AnimKind.None && quick-- <= 0)
+            if (_s.Animation == AnimKind.None && !follow && quick-- <= 0)
             {
                 quick = 0;
                 if (_wake.WaitOne(1000)) quick = 1; // something changed: send it twice

@@ -49,7 +49,8 @@ public sealed class MainForm : Form
 
     public MainForm(bool startInTray)
     {
-        _anim = new Animator(_s);
+        _lid.Lights.Keys = _s.LidLightsKeys; _lid.Lights.Style = _s.LidLights;
+        _anim = new Animator(_s, _lid.Lights);
         Text = "Amplithian Control — Strix SCAR 18";
         Dress(this);
         AutoScaleMode = AutoScaleMode.None;
@@ -491,7 +492,8 @@ public sealed class MainForm : Form
     {
         if (_perKey is { IsDisposed: false }) { _perKey.Activate(); return; }
         _perKey = new PerKeyForm(_s, _anim, Icon!);
-        _perKey.FormClosed += (_, _) => RefreshPerKeyNow();
+        _lid.Lights.Hold = true; // the editor has to show the colours as painted
+        _perKey.FormClosed += (_, _) => { _lid.Lights.Hold = false; RefreshPerKeyNow(); };
         _perKey.Applied += RefreshPerKeyNow;
         _perKey.Show(this);
         RefreshPerKeyNow();

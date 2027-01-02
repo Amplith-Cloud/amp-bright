@@ -30,8 +30,9 @@ static class LidType
     };
 
     /// <param name="Cut">Stopped at MaxFrames.</param>
+    /// <param name="Hurried">All the times were shortened, by the same share, to get every word in.</param>
     /// <param name="Shrunk">Some word was too wide at the height asked for.</param>
-    public sealed record Result(List<byte[]> Frames, bool Cut, bool Shrunk);
+    public sealed record Result(List<byte[]> Frames, bool Cut, bool Shrunk, bool Hurried = false);
 
     const int W = 660, H = 470, Off = 15;                // canvas, in lid units, with a margin
     const double Slope = PitchY / 2 / PitchX;            // how far the band falls for each step across
@@ -39,10 +40,31 @@ static class LidType
 
     sealed class Letter { public GraphicsPath Path = null!; public PointF At; public double Start, Length, Leave; public LetterIn In; }
 
+    /// <summary>About how many frames the words need, rounded up.</summary>
+    static int Needed(TypeSpec s, List<List<(string ch, LetterIn how)>> groups, int fps)
+    {
+        int all = 0;
+        foreach (var w in groups)
+        {
+            double t = (w.Count - 1) * s.Between + s.Enters + s.Hold;
+            if (s.Exit is not (LetterOut.Stay or LetterOut.Cut)) t += s.Exits + (s.ExitOneByOne ? (w.Count - 1) * s.Between : 0);
+            all += (int)Math.Ceiling(t * fps) + 1 + Math.Max(1, fps / 10);
+        }
+        return all;
+    }
+
     public static Result Render(TypeSpec s, int fps)
     {
         var frames = new List<byte[]>();
         fps = Math.Clamp(fps, 1, 50);
+        // Too long for one animation: everything goes faster rather than losing the last words.
+        bool hurried = false;
+        for (int go = 0; go < 20 && Needed(s, Groups(s), fps) is var need && need > MaxFrames; go++)
+        {
+            double k = Math.Min(0.97, (double)MaxFrames / need);
+            s = s with { Enters = s.Enters * k, Between = s.Between * k, Hold = s.Hold * k, Exits = s.Exits * k };
+            hurried = true;
+        }
         bool cut = false, shrunk = false;
         var groups = Groups(s);
         using var bmp = new Bitmap(W, H, PixelFormat.Format32bppRgb);
@@ -88,7 +110,7 @@ static class LidType
             }
             finally { foreach (var l in letters) l.Path.Dispose(); }
         }
-        return new(frames, cut, shrunk);
+        return new(frames, cut, shrunk, hurried);
     }
 
     /// <summary>The words (or the whole phrase), each letter with how it enters. Enter counts letters, not spaces.</summary>

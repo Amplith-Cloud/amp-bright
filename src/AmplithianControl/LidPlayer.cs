@@ -18,6 +18,8 @@ sealed class LidPlayer : IDisposable
     Thread? _thread;
     volatile bool _run, _asleep, _locked, _reinit;
     volatile int _gen; // as in Animator: a thread runs only while its generation is current
+    /// <summary>The keyboard's lights that go with what the lid shows.</summary>
+    public LidLights Lights { get; } = new();
     /// <summary>What is playing (a library folder or a name), for the status line; null for nothing.</summary>
     public string? What { get; private set; }
 
@@ -34,6 +36,7 @@ sealed class LidPlayer : IDisposable
         var copy = frames.Where(f => f.Length == Lid.Leds).Select(f => (byte[])f.Clone()).ToArray();
         if (copy.Length == 0) return;
         lock (_gate) { _frames = copy; _fps = Math.Clamp(fps, 1, 50); What = what; _sections = sections; _cursor.Restart(); _changed = true; }
+        Lights.Reset();
         Start();
     }
 
@@ -130,6 +133,7 @@ sealed class LidPlayer : IDisposable
                 if (ok != was) { Log.Write(ok ? "lid: writing" : "lid: write failed"); LidState?.Invoke(ok); }
                 if (!ok) { Thread.Sleep(1000); next = clock.ElapsedMilliseconds; continue; } // lid not there: try again in a second
             }
+            if (!still) Lights.Shown(f, fps);
             next += still ? 50 : 1000 / fps;
             long wait = next - clock.ElapsedMilliseconds;
             if (wait > 0) Thread.Sleep((int)wait); else next = clock.ElapsedMilliseconds;

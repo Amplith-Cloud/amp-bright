@@ -21,7 +21,7 @@ sealed class LidEditor : Panel
     LidProject _p = new();
     int _cur, _version, _savedVersion;
     bool Dirty => _version != _savedVersion;
-    public bool HasUnsaved => Dirty;
+    public bool HasUnsaved => Dirty || TypedNew;
     readonly List<(int cur, List<byte[]> frames, LidSections sections)> _undo = new(), _redo = new();
 
     // ---- tools
@@ -93,6 +93,8 @@ sealed class LidEditor : Panel
     bool _scanned;
     // lid
     readonly Label _lidFound = Lbl("", dim: true), _onLid = Lbl("", font: Theme.Title);
+    readonly ComboBox _withCombo = Combo(new object[] { new Opt("Off", "Keyboard lights: on their own"), new Opt("Bursts", "Flash on bursts: bar + logo"), new Opt("Bursts+", "Flash on bursts: keys too"),
+        new Opt("Glow", "Glow with lid: bar + logo"), new Opt("Glow+", "Glow with lid: keys too") }, 236);
     readonly ComboBox _startCombo = Combo(Array.Empty<object>(), 260);
     List<LidLibrary.Item> _items = new();
 
@@ -111,8 +113,11 @@ sealed class LidEditor : Panel
         _undoB = Btn("Undo", (_, _) => Undo(), 60); _redoB = Btn("Redo", (_, _) => Redo(), 60);
         _lidB = Primary("Play on lid", (_, _) => PlayOnLid(), 120);
         _startup.CheckedChanged += (_, _) => { if (!_quiet) _ = SetStartup(_startup.Checked); };
+        _withCombo.Margin = new Padding(S(4), S(8), S(8), S(4));
+        _withCombo.SelectedIndex = Math.Max(0, _withCombo.Items.Cast<Opt>().ToList().FindIndex(o => o.Key == _s.LidLights + (_s.LidLightsKeys && _s.LidLights != LidLightStyle.Off ? "+" : "")));
+        _withCombo.SelectedIndexChanged += (_, _) => KeyboardWithLid();
         top.Controls.AddRange(new Control[] { _name, _saveB, Btn("New", (_, _) => { if (OkToDiscard()) Reset(new LidProject()); }), _undoB, _redoB,
-            _lidB, Btn("Stop lid", (_, _) => StopLid()), _startup, Btn("Export GIF…", (_, _) => ExportGif()) });
+            _lidB, Btn("Stop lid", (_, _) => StopLid()), _withCombo, _startup, Btn("Export GIF…", (_, _) => ExportGif()) });
 
         // ---- tools on the left
         var tools = Flow(); tools.Dock = DockStyle.Left; tools.AutoSize = false; tools.Width = S(186); tools.AutoScroll = true; tools.BackColor = Card; tools.Padding = new Padding(S(12), S(8), S(4), S(8));
@@ -243,8 +248,9 @@ sealed class LidEditor : Panel
         p.Controls.Add(Cap("Type"));
         _type.Changed += () => _ = PreviewType();
         p.Controls.Add(_type);
-        p.Controls.Add(Row(Primary("Add to end", (_, _) => _ = PlaceType("end")), Btn("After this frame", (_, _) => _ = PlaceType("here"))));
-        p.Controls.Add(Row(Btn("Preview", (_, _) => _ = PreviewType()), Btn("Replace animation", (_, _) => _ = PlaceType("replace"))));
+        var say = Lbl("What plays here is a preview. Save and Play on lid add it to the animation for you, or choose where it goes:", dim: true); say.MaximumSize = new Size(S(290), 0);
+        _type.AddPlaceButtons(say, Row(Primary("Add to end", (_, _) => _ = PlaceType("end")), Btn("Replace animation", (_, _) => _ = PlaceType("replace"))),
+            Row(Btn("After this frame", (_, _) => _ = PlaceType("here")), Btn("Preview", (_, _) => _ = PreviewType())));
         p.Controls.Add(_type.Look);
         p.Controls.Add(Cap("Scrolling text"));
         p.Controls.Add(Row(Field("Text", 86), _tText));
@@ -310,6 +316,10 @@ sealed class LidEditor : Panel
         p.Controls.Add(_onLid);
         p.Controls.Add(_lidFound);
         p.Controls.Add(Row(Primary("Play this animation", (_, _) => PlayOnLid()), Btn("Stop (dark)", (_, _) => StopLid())));
+        p.Controls.Add(Cap("Keyboard with the lid"));
+        var with = Lbl("Chosen in the top bar, next to Stop lid. Flash on bursts: fireworks and landing words send colour round the light bar and light the logo. Glow: your colours brighten and dim with the picture. Needs Per-key colours on the Lighting page; holds off while the per-key window is open.", dim: true);
+        with.MaximumSize = new Size(S(290), 0);
+        p.Controls.Add(with);
         p.Controls.Add(Cap("At start-up"));
         p.Controls.Add(Lbl("Played on the lid whenever this app starts:", dim: true));
         _startCombo.SelectedIndexChanged += (_, _) =>
@@ -356,7 +366,7 @@ sealed class LidEditor : Panel
     void Reset(LidProject p)
     {
         _imp?.Dispose(); _imp = null; _fit.Visible = false; CloseVideo();
-        StopTyped(); _p = p; _cur = 0; _undo.Clear(); _redo.Clear(); _version = _savedVersion = 0;
+        StopTyped(); _placed = null; _p = p; _cur = 0; _undo.Clear(); _redo.Clear(); _version = _savedVersion = 0;
         _quiet = true; _name.Text = p.Name; _fps.Value = Math.Clamp(p.Fps, 1, 50); _quiet = false;
         _play.Interval = 1000 / Math.Clamp(p.Fps, 1, 50);
         if (_playing) SetPlaying(false);
@@ -395,7 +405,7 @@ sealed class LidEditor : Panel
         _quiet = true; _startup.Checked = _p.Folder != null && string.Equals(_s.LidStartup, _p.Folder, StringComparison.OrdinalIgnoreCase); _quiet = false;
     }
 
-    bool OkToDiscard() => !Dirty || MessageBox.Show(this, $"Discard unsaved changes to “{_p.Name}”?", "AniMe Vision", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
+    bool OkToDiscard() => !HasUnsaved || MessageBox.Show(this, $"Discard unsaved changes to “{_p.Name}”?", "AniMe Vision", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
 
     /// <summary>
     /// Before the app quits: with unsaved changes, asks whether to save them. False = do not quit
@@ -403,7 +413,7 @@ sealed class LidEditor : Panel
     /// </summary>
     public async Task<bool> MayQuit(Func<string, DialogResult>? ask = null)
     {
-        if (!Dirty) return true;
+        if (!HasUnsaved) return true;
         ask ??= text => MessageBox.Show(FindForm(), text, "Amplithian Control", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
         return ask($"Save the changes to the lid animation “{_name.Text.Trim()}” before quitting?\n\nYes saves it to the library. No quits and loses the changes.") switch
         {
@@ -615,7 +625,7 @@ sealed class LidEditor : Panel
             var r = await Task.Run(() => LidType.Render(spec, fps));
             if (run != _typedRun || IsDisposed) return null; // something newer has happened since
             var secs = r.Frames.Count / (double)fps;
-            _type.Info($"{secs:0.0} s, {r.Frames.Count} frames at {fps} fps." + (r.Shrunk ? " Too wide at this height, so the letters were made narrower and shorter to fit." : "") + (r.Cut ? $" Stopped at {MaxFrames} frames: shorten the times." : ""));
+            _type.Info($"{secs:0.0} s, {r.Frames.Count} frames at {fps} fps." + (r.Shrunk ? " Too wide at this height, so the letters were made narrower and shorter to fit." : "") + (r.Hurried ? $" Sped up so every word fits in {MaxFrames} frames." : "") + (r.Cut ? $" Stopped at {MaxFrames} frames: shorten the times." : ""));
             return r;
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or ArgumentException or OutOfMemoryException) { _report(false, "Type: " + e.Message); return null; }
@@ -632,6 +642,44 @@ sealed class LidEditor : Panel
         Render();
     }
 
+    /// <summary>
+    /// Saving or playing while typed words are previewed means those words: put them in first. In an
+    /// empty animation they are all of it; otherwise they go at the end, or in place of the last ones
+    /// put in this way or with a button, if those are still there untouched.
+    /// </summary>
+    void KeepTyped()
+    {
+        if (_typed is not { Count: > 0 } words || _imp != null) return;
+        if (!TypedNew) { StopTyped(); Render(); return; }
+        int at = PlacedAt();
+        if (at < 0) { ApplyFrames(words, _p.Frames.All(f => f.All(v => v == 0))); Placed(words.Take(_p.Frames.Count - _cur)); return; }
+        int old = _placed!.Count, n = Math.Min(words.Count, MaxFrames - (_p.Frames.Count - old));
+        PushUndo();
+        _p.Frames.RemoveRange(at, old);
+        _p.Frames.InsertRange(at, words.Take(n));
+        _p.Sections = _p.Sections.Shift(at + old - 1, n - old, _p.Frames.Count);
+        Placed(words.Take(n));
+        _timeline.Rebuild(); Select(at); MarkDirty(); SetPlaying(true);
+        if (n < words.Count) _report(false, $"Only {n} of {words.Count} frames fit: an animation can hold up to {MaxFrames}");
+    }
+
+    List<byte[]>? _placed;  // a copy of the typed words last put in the animation
+    void Placed(IEnumerable<byte[]> words) => _placed = words.Select(f => (byte[])f.Clone()).ToList();
+    /// <summary>Where those are now; -1 if they have been changed or removed.</summary>
+    int PlacedAt()
+    {
+        if (_placed is not { Count: > 0 } w) return -1;
+        for (int at = 0; at + w.Count <= _p.Frames.Count; at++)
+        {
+            int i = 0;
+            while (i < w.Count && w[i].AsSpan().SequenceEqual(_p.Frames[at + i])) i++;
+            if (i == w.Count) return at;
+        }
+        return -1;
+    }
+    /// <summary>Typed words are being previewed that are not in the animation as they are.</summary>
+    bool TypedNew => _typed is { Count: > 0 } t && !(PlacedAt() >= 0 && t.Count == _placed!.Count && t.Zip(_placed).All(x => x.First.AsSpan().SequenceEqual(x.Second)));
+
     async Task PlaceType(string where)
     {
         if (_imp != null) return;
@@ -639,6 +687,7 @@ sealed class LidEditor : Panel
         _type.Settle();
         if (await DrawTyped() is not { Frames.Count: > 0 } r) return;
         StopTyped();
+        Placed(r.Frames);
         if (where != "here") { ApplyFrames(r.Frames, where == "replace"); return; }
         int room = MaxFrames - _p.Frames.Count, n = Math.Min(room, r.Frames.Count);
         if (n < r.Frames.Count) _report(false, $"Only {n} of {r.Frames.Count} frames fit: an animation can hold up to {MaxFrames}");
@@ -767,6 +816,7 @@ sealed class LidEditor : Panel
     async Task<bool> Save()
     {
         if (_imp != null) { _report(false, "Finish or cancel the import first"); return false; }
+        KeepTyped();
         _p.Name = LidLibrary.SafeName(_name.Text.Trim());
         var snap = new LidProject { Folder = _p.Folder, Name = _p.Name, Fps = _p.Fps, Frames = _p.Frames.Select(f => (byte[])f.Clone()).ToList(), Sections = _p.Sections };
         var owner = _p; int version = _version;
@@ -829,6 +879,7 @@ sealed class LidEditor : Panel
 
     void PlayOnLid()
     {
+        KeepTyped();
         var what = _p.Folder ?? _p.Name;
         _player.Play(_p.Frames, _p.Fps, what, _p.Sections);
         _liveOwner = _p;
@@ -847,6 +898,18 @@ sealed class LidEditor : Panel
         }
         catch (Exception e) { _report(false, $"Lid: {e.Message}"); }
         RefreshLibrary(); RefreshLidState();
+    }
+
+    void KeyboardWithLid()
+    {
+        string key = ((Opt)_withCombo.SelectedItem!).Key;
+        _s.LidLights = Enum.Parse<LidLightStyle>(key.TrimEnd('+'));
+        _s.LidLightsKeys = key.EndsWith('+');
+        _s.Save();
+        _player.Lights.Keys = _s.LidLightsKeys;
+        _player.Lights.Style = _s.LidLights;
+        bool ready = _s.LidLights == LidLightStyle.Off || _s.PerKeyActive;
+        _report(true, ready ? _s.LidLights == LidLightStyle.Off ? "Keyboard lights: on their own" : $"Keyboard with the lid: {_withCombo.SelectedItem}" : "Keyboard with the lid: saved, and starts once Per-key colours is chosen on the Lighting page");
     }
 
     void StopLid()

@@ -48,6 +48,8 @@ The lid's LED panel, drawn and played from the app; Armoury Crate's GIF player i
 - **Ready-made:** *Add ready-made* in the Library copies in the animations that come with the app: the twelve
   zodiac signs, Happy New Year fireworks, and Mountain Climb (a climber raises a flag at the summit; the
   Taurus sign zooms in while the screen is locked). They are drawn by `animations/make_animations.py`.
+- **Keyboard with the lid** (top bar): with per-key colours on, the light bar and logo, or the keys as well,
+  flash in colour when something bursts on the lid (fireworks, a word landing), or glow with the picture.
 - **Library:** projects are kept in `%APPDATA%\AmplithianControl\lid-library`; GIF export is still
   there for sharing.
 
